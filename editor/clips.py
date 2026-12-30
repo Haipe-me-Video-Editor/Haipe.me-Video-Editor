@@ -14,13 +14,13 @@ from pathlib import Path
 
 import numpy as np
 
-from . import captions, ffmpeg, reel, transcribe
+from . import captions, color, ffmpeg, reel, transcribe
 
 TITLE_SECS = 3.0
 MIN_LEN, MAX_LEN = 8.0, 90.0
 
 
-def prep(src, work, language: str = "ar") -> Path:
+def prep(src, work, language: str | None = None) -> Path:
     """Whisper segments and words (turbo for sources over 5 min), and a second engine's Arabic text when there is one."""
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
@@ -30,9 +30,10 @@ def prep(src, work, language: str = "ar") -> Path:
     dur = ffmpeg.probe(src)["duration"] or 0
     from faster_whisper import WhisperModel
     model = WhisperModel("large-v3" if dur <= 300 else "large-v3-turbo", device="cpu", compute_type="int8")
+    language = transcribe.resolve_language(language, wav, model)
     segs, _ = model.transcribe(str(wav), language=language, vad_filter=True, condition_on_previous_text=False,
                                word_timestamps=True, beam_size=5)
-    lines = [f"# Transcript ({dur:.0f} s). Sentences: [start-end] text. Words below for exact timing.", ""]
+    lines = [f"# Transcript ({dur:.0f} s, {language}). Sentences: [start-end] text. Words below for exact timing.", ""]
     words = []
     for s in segs:
         lines.append(f"[{s.start:7.2f}-{s.end:7.2f}] {s.text.strip()}")
@@ -113,9 +114,12 @@ def cut(src, start: float, end: float, out) -> Path:
         cx = face_center_x(src, start, end) or 0.5
         vf = (f"crop=trunc(ih*9/16/2)*2:ih:x='min(max(iw*{cx:.4f}-ow/2,0),iw-ow)':y=0,"
               "scale=1080:1920:flags=lanczos")
+    to709 = color.to_rec709(info)  # iPhone HDR and BT.601 clips
+    if to709:
+        vf += "," + to709
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start:.3f}", "-i", str(src), "-t", f"{end - start:.3f}",
                     "-vf", vf, "-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p",
-                    "-c:a", "pcm_s16le", "-ar", "48000", str(out)], check=True)
+                    *color.TAGS, "-c:a", "pcm_s16le", "-ar", "48000", str(out)], check=True)
     return Path(out)
 
 
@@ -157,6 +161,7 @@ def render(src, work, out_dir, voice: str = "studio", retouch: bool = True, only
             wav = cw / "voice.wav"
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vn", "-af", "loudnorm=I=-14:TP=-1.5",
                             "-ar", "48000", str(wav)], check=True)
+            voice_mod.settle_loudness(wav)
         master = voice_mod.mux(picture, wav, out_dir / f"{c['name']}-HQ.mp4")
         preview = out_dir / f"{c['name']}-preview.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(master), "-c:v", "libx264", "-preset", "medium",

@@ -162,6 +162,9 @@ def _need_tr(line: dict) -> str:
     return line["tr"]
 
 
+ROW = "¦"  # a hand-made row break on its way through to_ass (reel turns it into ASS's own \\N at the end)
+
+
 def to_ass(lines: list, style: dict, size: tuple, mode: str = "source", desks: list = ()) -> str:
     """ASS subtitles. While a desk is up, lines move up between the panel and the speaker's head."""
     if mode not in CAPTION_MODES:
@@ -197,7 +200,11 @@ def to_ass(lines: list, style: dict, size: tuple, mode: str = "source", desks: l
     def event(start, end, style_name, text):
         on_desk = any(d["at"] - 0.01 <= start < d["at"] + d["dur"] for d in desks)
         mv = sizes[style_name[:-1]][1] + lift if on_desk else 0
-        out.append(f"Dialogue: 0,{_t(start)},{_t(end)},{style_name},,0,0,{mv},,{soft}{text}")
+        # Arabic lines are marked right to left: one that opens on a Latin word (a brand name before Arabic), spoken or
+        # translated, would otherwise run left to right
+        # (each row of a two-row line needs its own mark)
+        rtl = "\u200f" if style_name.endswith("A") else ""
+        out.append(f"Dialogue: 0,{_t(start)},{_t(end)},{style_name},,0,0,{mv},,{soft}{rtl}{text.replace(ROW, ROW + rtl)}")
 
     for ln in lines:
         src_text = " ".join(w["w"] for w in ln["words"])

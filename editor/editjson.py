@@ -268,7 +268,7 @@ def validate(plan) -> list:
     if lufs is not None and not (_num(lufs) and -45 <= lufs <= -18):
         errs.append("music.lufs must be between -45 and -18 (default -33; lower is quieter)")
     g = plan.get("grade")
-    if g is not None:  # house rule (2026-10-25): footage keeps its camera colour on every edit
+    if g is not None:  # house rule: footage keeps its camera colour on every edit
         errs.append("grade is refused: the footage's colour never changes, under any condition (house rule); "
                     "remove grade from edit.json")
     if g is not None and not (isinstance(g, dict) and g.get("look", "clean") in ("clean", "punchy", "cinematic")):

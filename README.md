@@ -10,7 +10,7 @@ and checks its own work.
 - **Captions:** accurate transcripts in English, Arabic or both (bilingual), translated by meaning.
 - **Motion graphics:** built-in cards (hook, stat, list, quote, ticker, headline, chapter, outro), explainer
   desks with the speaker cut out, slam titles, stickers, and any custom HyperFrames composition.
-- **Signature effects:** 30 code-built effects (text behind the head, frosted type, charts, checklists, camera
+- **Signature effects:** 34 code-built effects (text behind the head, frosted type, charts, checklists, camera
   moves, product orbits, paper collage, sticker and neon outlines, freeze-frame callouts, beat shake, motion
   trails, and more). The footage always keeps its camera colour.
 - **Named styles:** minimal storytelling (slow camera moves, line-art cards) and kinetic
@@ -30,7 +30,8 @@ and checks its own work.
 - **Animated films:** a short explainer or story where every frame is drawn in code and the sound is made in
   code, from a topic and a few style references. The agent researches the facts, writes a style bible and a shot
   list, draws each shot, checks snapshots against the bible and renders a checked MP4.
-- **Review:** a scored self-review, frame checks around every cut, and a critic pass before delivery.
+- **Review:** a scored self-review, frame checks around every cut, a check that your footage kept its colour and that
+  no card sits under the app's buttons, and a critic pass before delivery.
 - **Extras:** several reels from one long video (Clip Factory), no-cut subtitle copies, research-first scripts,
   real app screen captures.
 

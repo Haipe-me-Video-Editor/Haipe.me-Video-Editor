@@ -118,7 +118,7 @@ def test_sfx_peak_finds_the_hit_not_the_file_start(tmp_path):
 
 def test_title_sticker_letters_keep_arabic_words_apart():
     style = {**STYLE, "title": {"dark": "#1A1A2E", "accent": "#3355AA", "light": "#FFFFFF", "letters": "sticker"}}
-    page = kit_html({"type": "title", "dur": 2.0, "text": "العب مجاناً"}, style, SIZE, FONTS)
+    page = kit_html({"type": "title", "dur": 2.0, "text": "خبز طازج"}, style, SIZE, FONTS)
     assert page.count('class="tl lt"') == 2 and "#row{gap:42px}" in page
     assert "flex-direction:row-reverse" in page        # the first word sits on the right, where Arabic starts
     latin = kit_html({"type": "title", "dur": 2.0, "text": "PLAY"}, style, SIZE, FONTS)
@@ -127,8 +127,8 @@ def test_title_sticker_letters_keep_arabic_words_apart():
 
 def test_stack_tags_kashida_icons_and_tilt():
     page = kit_html({"type": "stack", "dur": 2.0, "rotate": -8, "lines": [
-        {"text": "Spot Market", "font": "latin", "box": "accent", "anim": "type"},
-        {"text": "متداولــــين", "anim": "stretch", "t": 0.4},
+        {"text": "Fresh Bread", "font": "latin", "box": "accent", "anim": "type"},
+        {"text": "خبازيــــن", "anim": "stretch", "t": 0.4},
         {"text": "file", "icon": "file", "color": "#2F7BF5", "opacity": 0.9}]}, STYLE, SIZE, FONTS)
     assert f"background:{STYLE['accent']}" in page  # the tag's solid block in the accent
     assert 'clipPath:"inset(-20% 100% -20% 0%)"' in page and "scaleX:.45" in page
@@ -159,9 +159,9 @@ def test_badge_takes_a_number_and_a_glow_look():
 
 def test_glow_card_scrolls_its_line_then_settles_it():
     html = kit_html({"type": "card", "look": "glow", "at": 0, "dur": 5, "lines": [
-        {"text": "جملة طويلة", "scroll": [0.25, 3.75], "settle": 3.8}, {"text": "Price Discovery", "t": 3.85}]},
+        {"text": "جملة طويلة", "scroll": [0.25, 3.75], "settle": 3.8}, {"text": "Slow Baking", "t": 3.85}]},
         STYLE, SIZE, FONTS)
-    assert "offsetWidth" in html and "scale:0.62" in html and "Price Discovery" in html
+    assert "offsetWidth" in html and "scale:0.62" in html and "Slow Baking" in html
 
 
 def test_endcard_slide_brings_a_white_panel_in_from_the_left():
@@ -178,3 +178,15 @@ def test_a_stack_number_can_count_up_to_its_text():
 def test_the_flag_can_be_chicagos():
     page = kit_html({"type": "flag", "at": 0, "dur": 1, "design": "chicago"}, STYLE, SIZE, FONTS)
     assert "#41B6E6" in page and "#E4002B" in page and "#c8102e" not in page
+
+
+def test_gradient_text_keeps_room_for_dots_under_the_line():
+    # the purple gradient painted only inside the word's box, which stopped just under the
+    # baseline, so the two dots under a final ي vanished ("الثاني" read "الثانى")
+    import re
+    from editor.graphics import kit
+    src = open(kit.__file__, encoding="utf-8").read()
+    for cls in ("grad", "chrome"):
+        block = src[src.index("." + cls + "{"):]
+        bottom = re.search(r"padding:\.22em \.06em \.(\d+)em", block)
+        assert bottom and int(bottom.group(1)) >= 30

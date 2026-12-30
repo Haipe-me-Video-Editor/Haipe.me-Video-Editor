@@ -113,7 +113,7 @@ def test_render_is_transparent_and_right_length(tmp_path, spec):
 def test_card_sits_in_its_slot_and_scales():
     spec = {"type": "quote", "dur": 2.0, "text": "We learn", "slot": {"top": 0.7, "height": 0.1, "scale": 0.8}}
     html = composition_html(spec, STYLE, (1080, 1920), FONTS)
-    assert "#slot{position:absolute;top:70.0%;height:10.0%;left:6%;right:12%" in html
+    assert "#slot{position:absolute;top:70.0%;height:10.0%;left:6%;right:13.0%" in html
     assert "--k:0.8" in html and "font-size:calc(6.4vmin*var(--k))" in html
     assert '<div id="slot"><div id="card" class="card quote">' in html
 
@@ -216,3 +216,10 @@ def test_hyperframes_does_not_retry_a_real_failure(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="lint error"):
         R._hf(["render", "."], tmp_path)
     assert len(calls) == 1
+
+
+def test_cards_end_where_the_safe_zone_does():
+    # the CSS had its own 12% right margin, so every full-width card ran 1% under the apps' button column (13%)
+    from editor import safezone
+    html = composition_html({"type": "hook", "dur": 1.0, "text": "Hello"}, STYLE, (1080, 1920), FONTS)
+    assert html.count(f"right:{safezone.RIGHT * 100:.1f}%") == 2

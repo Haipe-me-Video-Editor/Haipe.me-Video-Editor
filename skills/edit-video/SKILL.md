@@ -94,7 +94,7 @@ It cannot fill translations, so for `ar`, `en` or `bilingual` captions use the s
 
 A shoot file where the presenter says every line several times, with someone directing off camera, is not cut with
 `draft`: first find the right take of each line.
-- `python -m editor takes <raw> <dir>` transcribes the speech chunk by chunk (one Whisper pass over a half-hour file
+- `python -m editor takes <raw> <dir> [--language ar|en|auto]` transcribes the speech chunk by chunk (one Whisper pass over a half-hour file
   loops on a word and drops whole minutes), splits the presenter (on the lav) from the off-camera voice by level,
   keeps the **last complete take** of each line (earlier attempts, false starts and stumbles go), and tracks the head
   at every keyframe: a kept take said off the lens (reading) is marked COVER, to go under B-roll. It writes
@@ -143,7 +143,7 @@ put it here, brand-free, and keep only the brand specifics in its own skill.
 ## No-cut subtitle copy (reel-prep / reel-deliver)
 
 For a talking-head clip the user wants as recorded, with translated subtitles, retouch and studio voice:
-1. `python -m editor reel-prep <clip> <work>` (starts the studio voice in the background; writes `<work>/words.md`).
+1. `python -m editor reel-prep <clip> <work> [--language ar|en|auto]` (starts the studio voice in the background; writes `<work>/words.md`).
 2. Read `words.md`; write `<work>/subs.json` = `[[start, end, "line\\Nline"], ...]` (source seconds, one idea per cue,
    ≤ 2 lines of ≤ 21 chars, timed to the words; Whisper starts after a pause can be early). Translate by meaning
    in natural language, not word for word.
@@ -151,7 +151,10 @@ For a talking-head clip the user wants as recorded, with translated subtitles, r
    the master, the preview and a Gofile link (public edition on the user's computer: only with `--upload` or
    `EDITOR_UPLOAD=gofile`). `--screens` shows real app screens while the speaker talks about them: a rounded card
    above the captions over a blurred, dimmed copy of the speaker, an optional ring on the part they name, and a
-   label pill (format in `editor/screencards.py`; captures from `capture`, below).
+   label pill (format in `editor/screencards.py`; captures from `capture`, below). Retouch, screens and captions
+   render in one pass, and bad input (long lines, overlapping cards, a ring its crop would clip) is refused first.
+4. View `<out>/<stem>-proof.jpg` once: a labelled frame from the middle of every caption and screen. Fix anything
+   wrong (a caption over a card, the wrong screen on the words, the face) and render again before sending.
 Send the master (or its Gofile link) and attach the preview; say the preview is compressed. List any phrase whose
 meaning was a judgment call.
 
@@ -197,7 +200,7 @@ before `new` (it keeps audio, outputs 1080x1920). Leave edit.json `retouch` at 0
 
 ## Clip Factory (several reels from one long video)
 
-`python -m editor clips-prep <video> <work>` → read `<work>/transcript.md`, pick 20-60 s self-contained moments
+`python -m editor clips-prep <video> <work> [--language ar|en|auto]` → read `<work>/transcript.md`, pick 20-60 s self-contained moments
 (strongest line first, no setup needed to follow), write `<work>/clips.json` `[{"name", "start", "end", "title"?}]`
 (title ≤ 2 lines of 15 chars, `\\N` between) and `<work>/subs.json` (cues for those ranges, same rules as
 `reel-prep`: one idea per cue, ≤ 2 lines of ≤ 21 chars, timed to the words).
@@ -399,8 +402,8 @@ and `transcript_timeline.md`.
   The zone is TikTok's, the tightest platform (`editor/safezone.py`, the one place it is set): the top 13%, the
   bottom 25% (username, caption, sound) and the right 13% (the button column) stay clear. Effects, credits and a
   card the user asks to enlarge (`scale`) obey it too. Hand-placed kit stacks (`pos`) are not moved for you:
-  after a render, `scripts/qc/safezone.py <project> --style <style>` measures every graphic's drawn pixels and
-  every caption line against the zone and must PASS. Free space is often a
+  after a render, `review` measures every graphic's drawn pixels (`graphics_safe_zone`) and every caption line
+  (`captions_safe_area`) against the zone, and both must PASS. Free space is often a
   narrow band, so keep card text short (hook and quote ≤ 4–5 words, lists ≤ 3 short items) and
   fix every "cramped" note `render` prints by shortening the text or picking a compact type.
 - **Motion craft:** cubic easing, never linear. Start a graphic so its landing frame hits the
@@ -432,8 +435,8 @@ and `transcript_timeline.md`.
   `grade` and the effects that recolour footage (`film_look`, `color_pop`, `noir_minimal`, `glitch`, and the
   black-and-white or tinted options of `freeze_callout`, `outline`, `motion_echo`, `beat_shake`, and `lens` with a
   colour `fringe`). Graphics, B-roll and
-  the light-burn transitions sit over the footage; they never change it. Before delivering, run
-  `scripts/qc/colour.py <project>`: it compares the final with the source at the same crop and fails on any shift.
+  the light-burn transitions sit over the footage; they never change it. `review` checks it on
+  every render (`footage_colour`): it compares the final with the source at the same crop and fails on any shift.
 - **Sound:** every effect is tied to something visible; at most one per second. `pop` only on
   one or two emphasis words.
 - **Never** use AI-generated footage. Never invent facts, numbers or quotes: every word in a graphic comes from the

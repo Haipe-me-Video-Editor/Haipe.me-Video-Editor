@@ -25,8 +25,8 @@ A brand skill can add the event's own notes on top.
 
 ## Colour
 - **The footage keeps its camera colour** (house rule, on every edit, under any condition): no grade, no white
-  balance, no added contrast or saturation, no colour effect. The engine refuses `grade`. Check with
-  `scripts/qc/colour.py <project>` before delivering.
+  balance, no added contrast or saturation, no colour effect. The engine refuses `grade`. `review` checks
+  it on every render (`footage_colour`).
 
 ## Effects to offer
 - The effects toolbox is installed (see the skill's "Effects toolbox"). Show stills or a short sample first.

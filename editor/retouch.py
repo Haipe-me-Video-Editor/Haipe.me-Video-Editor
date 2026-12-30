@@ -14,6 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import color, ffmpeg
 from .extras import model_path
 
 PRESETS = {"gentle": (0.5, 0.6, 0.2), "natural": (0.85, 0.9, 0.4)}  # (under_eye, marks, even)
@@ -129,25 +130,33 @@ def retouch_frame(bgr: np.ndarray, P, under_eye: float = 0.85, marks: float = 0.
 
 
 def retouch_video(src, out, preset: str = "natural", size: tuple = (1080, 1920), fps: float | None = None,
-                  ass: str | None = None, fonts_dir: str | None = None, chat: bool = False) -> Path:
+                  ass: str | None = None, fonts_dir: str | None = None, chat: bool = False, then=None) -> Path:
     """Retouched copy of src at `size` (audio copied), optionally with ASS captions burned in. ~0.2 s a frame.
+    `then(frame, seconds)` runs on each retouched frame before the captions (app screens), so the whole look is
+    one decode and one encode.
     Default is a high-quality master (CRF 15, no cap); chat=True caps the rate to fit 30 MB a minute, which the
     looks visibly compressed, so only use it for the chat preview."""
     W, H = size
+    info = ffmpeg.probe(src)
     if fps is None:  # keep the source frame rate (iPhone clips come at 24, 30 or 60)
-        from . import ffmpeg
-        raw = ffmpeg.probe(src)["fps"] or 30
+        raw = info["fps"] or 30
         fps = min((23.976, 24, 25, 29.97, 30, 50, 59.94, 60), key=lambda r: abs(r - raw))
-    vf = "format=yuv420p"
+    vf = color.RGB_TO_FILE
     if ass:
         vf = f"ass={ass}" + (f":fontsdir={fonts_dir}" if fonts_dir else "") + ":shaping=complex," + vf
+    to709 = color.to_rec709(info)  # iPhone HDR and BT.601 clips; "" for ordinary footage
+    # BT.601 is converted first, while its range (a webcam's is often full) is still known; HDR after the resize, at
+    # a quarter of the work on 4K
+    first, after = ("", to709 + ",") if color.is_hdr(info) else (to709 + "," if to709 else "", "")
     dec = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(src), "-vf",
-                            f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},fps={fps},format=bgr24", "-f", "rawvideo", "-pix_fmt", "bgr24",
+                            f"{first}scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase:"
+                            f"out_range=tv,crop={W}:{H},fps={fps},{after}"
+                            f"format=yuv420p,{color.RGB_IN},format=bgr24", "-f", "rawvideo", "-pix_fmt", "bgr24",
                             "-"], stdout=subprocess.PIPE)
     enc = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
                             "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-i", str(src), "-map", "0:v", "-map", "1:a:0?",
-                            "-vf", vf, "-c:v", "libx264", *RATE[chat], "-color_primaries", "bt709", "-color_trc", "bt709",
-                            "-colorspace", "bt709", "-c:a", "copy", "-shortest", "-movflags", "+faststart", str(out)],
+                            "-vf", vf, "-c:v", "libx264", *RATE[chat], *color.TAGS, "-c:a", "copy",
+                            "-shortest", "-movflags", "+faststart", str(out)],
                            stdin=subprocess.PIPE)
     lm, smooth, n, i = landmarker(True), Smoother(), W * H * 3, 0
     try:
@@ -157,7 +166,10 @@ def retouch_video(src, out, preset: str = "natural", size: tuple = (1080, 1920),
                 break
             frame = np.frombuffer(buf, np.uint8).reshape(H, W, 3)
             P = smooth.update(landmarks(lm, cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), int(i * 1000 / fps)))
-            enc.stdin.write(retouch_frame(frame, P, *PRESETS[preset]).tobytes())
+            out_frame = retouch_frame(frame, P, *PRESETS[preset])
+            if then is not None:
+                out_frame = then(out_frame, i / fps)
+            enc.stdin.write(out_frame.tobytes())
             i += 1
     finally:
         enc.stdin.close()

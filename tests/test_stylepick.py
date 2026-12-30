@@ -20,7 +20,7 @@ def test_the_talk_decides_the_style():
 
 def test_topics_are_found_in_arabic_and_english(tmp_path):
     words = [{"w": w, "start": i * 0.4, "end": i * 0.4 + 0.3} for i, w in
-             enumerate("حطيت الكود في الريبو على github وخليت claude يركب البرنامج".split())]
+             enumerate("وضعت الكود في المستودع على github وطلبت من claude تثبيت البرنامج".split())]
     (tmp_path / "transcript.json").write_text(json.dumps({"language": "ar", "words": words}), encoding="utf-8")
     t = sp.talk(tmp_path)
     assert t["topics"]["tools"] > t["topics"]["money"] and t["edit_s"] <= t["duration"]

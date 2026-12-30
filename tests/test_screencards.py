@@ -47,3 +47,12 @@ def test_frame_is_untouched_outside_a_card_and_carded_inside(tmp_path):
     mid = out[(top + bottom) // 2, 540]
     assert abs(int(mid.mean()) - 242) < 6  # the light screen, not the noisy speaker
     assert out[1800].std() < f[1800].std() / 3  # the speaker below is blurred
+
+
+def test_a_ring_running_past_its_crop_is_refused(tmp_path):
+    # A ring 4 px inside the crop's edge lost its bottom line and glow on a real card: caught by eye, now up front.
+    path = _spec(tmp_path, [{"at": 1, "end": 3, "crop": [0, 0, 390, 405], "ring": [30, 325, 360, 401]}])
+    with pytest.raises(ValueError, match="clipped"):
+        screencards.load(path)
+    path = _spec(tmp_path, [{"at": 1, "end": 3, "crop": [0, 0, 390, 418], "ring": [30, 325, 360, 401]}])
+    assert screencards.load(path)["cards"][0]["ring"]

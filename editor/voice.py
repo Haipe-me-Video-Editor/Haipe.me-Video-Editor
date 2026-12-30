@@ -73,6 +73,23 @@ STUDIO_POST = ("highpass=f=70:p=2,equalizer=f=120:t=q:w=0.9:g=1.5,equalizer=f=30
 STUDIO_LUFS = -14
 
 
+def settle_loudness(wav, target: float = STUDIO_LUFS, tolerance: float = 0.5) -> Path:
+    """Bring a voice the one-pass loudnorm left quiet (a short or peaky clip: 1.8 LU under on a 5 s test) to `target`,
+    in place: plain gain into a limiter, at most three times. A file already within `tolerance` is not touched."""
+    from . import analyze
+    wav = Path(wav)
+    for _ in range(3):
+        off = target - analyze.loudness(wav, target)["input_i"]
+        if not tolerance < abs(off) < 20:  # close enough, or silence
+            break
+        part = wav.with_suffix(".part.wav")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-af",  # limited at 4x the rate: true peaks
+                        f"volume={off:.2f}dB,aresample=192000,alimiter=limit=0.82:attack=2:release=60:level=0,"
+                        "aresample=48000", "-ar", "48000", str(part)], check=True)
+        part.replace(wav)
+    return wav
+
+
 def studio_restore(src, out_wav, workdir) -> Path:
     """The studio pick: Resemble Enhance (AI denoise + studio restoration), then STUDIO_POST and
     loudness. CPU: about 8 s per second of audio. src is any audio or video file; out_wav is 48 kHz mono."""
@@ -91,7 +108,7 @@ def studio_restore(src, out_wav, workdir) -> Path:
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(restored), "-af",
                     f"{STUDIO_POST},aresample=48000,loudnorm=I={STUDIO_LUFS}:TP=-1.5:LRA=9", "-ar", "48000", "-ac", "1",
                     str(out_wav)], check=True)
-    return Path(out_wav)
+    return settle_loudness(out_wav)
 
 
 def mux(video, wav, out) -> Path:

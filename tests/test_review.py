@@ -33,6 +33,8 @@ def _reviewed(tmp_path, monkeypatch, plan, cap_plan=None, freezes=()):
     monkeypatch.setattr(review.analyze, "rms_db", lambda *a: np.full(300, -30.0))
     monkeypatch.setattr(review.analyze, "loudness", lambda p: {"input_i": -14.0})
     monkeypatch.setattr(review, "contact_sheet", lambda *a, **k: [])
+    monkeypatch.setattr(review.picturecheck, "colour_shift",
+                        lambda *a, **k: {"frames": 1, "worst": 0.1, "shift": [0.1, 0, 0], "at": 0.5})
     return {c["name"]: c for c in review.review(tmp_path, plan, load_style())["checks"]}
 
 

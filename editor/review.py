@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import analyze, captions, ffmpeg
+from . import analyze, captions, ffmpeg, picturecheck
 from .config import FORMATS, PACKAGE_DIR
 from .editjson import seg_len, timeline_duration
 from .sheets import contact_sheet
@@ -143,6 +143,16 @@ def review(project, plan: dict, style: dict) -> dict:
         else:
             issues = captions.check_layout(doc["lines"], style, size, plan["captions"].get("mode", "source"))
             check("captions_safe_area", not issues, "ok" if not issues else "; ".join(issues[:5]))
+    if plan["format"] == "9:16" and plan.get("graphics"):
+        past = picturecheck.outside_safe_zone(project, plan, size)
+        check("graphics_safe_zone", not past, "not checked: edit.json changed since the render" if past is None
+              else "ok" if not past else "; ".join(past[:5]))
+    shift = picturecheck.colour_shift(project, plan, style, size)
+    check("footage_colour", shift["worst"] <= picturecheck.MAX_SHIFT,
+          "not checked: no moment shows the footage alone" if not shift["frames"]
+          else f"largest shift {shift['worst']:.1f} of 255 on {shift['frames']} frames" if shift["worst"] <= picturecheck.MAX_SHIFT
+          else f"the footage's colour moved (red {shift['shift'][0]:+.1f}, green {shift['shift'][1]:+.1f}, "
+               f"blue {shift['shift'][2]:+.1f}) at {shift['at']:.1f}s")
     verify = project / "verify"
     verify.mkdir(exist_ok=True)
     picks = times if len(times) <= 8 else [times[round(i * (len(times) - 1) / 7)] for i in range(8)]

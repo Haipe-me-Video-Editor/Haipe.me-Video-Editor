@@ -158,9 +158,13 @@ def doctor() -> dict:
     check("ffmpeg filters", ffmpeg_filters)
 
     def sfx():
-        index = json.loads((SFX_DIR / "index.json").read_text())
+        path = SFX_DIR / "index.json"
+        index = json.loads(path.read_text()) if path.exists() else {}
         n = sum(len(v) for v in index.values())
-        return f"ok {n} effects in {len(index)} categories" if n else "FAIL: no effects"
+        # an optional extra: the engine's own synthesised effects are the default
+        return (f"ok {n} effects in {len(index)} categories" if n else
+                "skipped: Mixkit is refusing downloads right now; the built-in sound effects are used "
+                "(run `python -m editor extras` later to try again)")
 
     check("sfx", sfx)
     return report

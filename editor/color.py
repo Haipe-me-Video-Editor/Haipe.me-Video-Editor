@@ -18,6 +18,20 @@ TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt70
 RGB_IN = "zscale=matrixin=709:rangein=limited:range=full,format=gbrp"   # then format=bgr24/rgb24 for raw RGB
 RGB_OUT = "format=gbrp,zscale=matrix=709:range=limited:rangein=full"    # then format=yuv420p
 RGBA_OUT = "format=gbrap,zscale=matrix=709:range=limited:rangein=full"  # with alpha, then format=yuva444p10le
+# Raw RGB frames piped to an H.264 file: this filter plus TAGS. Without it ffmpeg writes BT.601 numbers, players read
+# them as 709, and every colour in the picture shifts (greens by up to 30 levels of 255).
+RGB_TO_FILE = RGB_OUT + ",format=yuv420p"
+BT601 = {"smpte170m": "170m", "bt470bg": "470bg"}  # ffprobe's colour space -> zscale's matrix
+
+
+def to_rec709(info: dict) -> str:
+    """The filter that makes a source (its `ffmpeg.probe`) Rec.709 SDR, or "" when it already is. HDR is tone-mapped.
+    A clip tagged BT.601 (some Android phones, webcams and screen recorders) is converted: labelling it 709 without
+    converting moved its greens and reds by a few levels. An untagged clip is taken as 709, as players do for HD."""
+    if is_hdr(info):
+        return SDR_CHAIN
+    m = BT601.get(info.get("space") or "")
+    return f"zscale=matrixin={m}:matrix=709:range=limited,format=yuv420p" if m else ""
 
 
 def is_hdr(info: dict) -> bool:

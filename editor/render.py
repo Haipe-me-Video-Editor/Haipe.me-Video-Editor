@@ -142,6 +142,7 @@ def segments_filter(plan: dict, src_index: dict, size: tuple, seeked: bool = Fal
                      f"trim=end_frame={frames},setpts=PTS-STARTPTS,"
                      f"scale={size_expr},"
                      f"crop={W}:{H}:x='min(max({sw}*{fx}-ow/2,0),{sw}-ow)':y='min(max({sh}*{fy}-oh/2,0),{sh}-oh)',"
+                     + (s["_to709"] + "," if s.get("_to709") else "")
                      + (s["_grade"] + "," if s.get("_grade") else "") + f"setsar=1,format=yuv420p[v{i}]")
         labels.append(f"[v{i}]")
     strength = plan.get("retouch", 0)
@@ -210,7 +211,7 @@ LEAK_KEYS = [(-0.20, 1.00, 1.00, 1.00, 0.00), (-0.167, 1.00, 0.80, 0.75, 0.02), 
              (0.0, 1.00, 1.00, 1.00, 0.97), (0.033, 1.00, 0.65, 0.30, 0.55), (0.067, 1.00, 0.45, 0.30, 0.20),
              (0.10, 1.00, 0.55, 0.50, 0.06), (0.133, 1.00, 0.85, 0.82, 0.00), (0.167, 1.00, 1.00, 1.00, 0.00)]
 LEAK_LO, LEAK_HI = (255, 120, 30), (255, 240, 215)  # light colour at low and full strength
-# A client editor's burn (measured 2026-10-29), fitted per frame as out = a*in + b on both B-roll edges:
+# A second burn, measured on a professional edit and fitted per frame as out = a*in + b on both B-roll edges:
 # (seconds from the cut, a r, a g, a b, b r, b g, b b). Light builds over four frames, peaks warm cream on the cut
 # (about 250/232/163), and falls away within four frames: no dark red tail.
 LEAK_MAY = [(-0.20, 1.0, 1.0, 1.0, 0, 0, 0), (-0.167, .95, .99, 1.0, 9, 1, 0), (-0.133, .91, .99, .99, 31, 2, 1),
@@ -289,7 +290,7 @@ def transitions_filter(transitions: list, cur: str, size: tuple) -> tuple[list, 
             parts.append(f"[{cur}]scale=w='2*trunc({W}*{k}/2)':h='2*trunc({H}*{k}/2)':eval=frame,crop={W}:{H},"
                          f"setsar=1,gblur=sigma=6:{win(-FRAME, FRAME)}[tr{j}]")
         elif x["type"] == "leak":  # light burn: red, orange, warm white on the cut, orange haze, clean
-            may = x.get("look") == "may"  # the client editor's newer, smoother burn (May-1)
+            may = x.get("look") == "may"  # the newer, smoother burn
             expr, keys = (_leak_may_expr, LEAK_MAY) if may else (_leak_expr, LEAK_KEYS)
             parts.append(f"[{cur}]{TO_RGB},split[lk{j}a][lk{j}b];[lk{j}a][lk{j}b]blend="
                          + ":".join(f"c{p}_expr='{expr(ch, c)}'" for p, ch in enumerate("gbr"))
@@ -361,41 +362,38 @@ def glass_parts(item: dict, cur: str, size: tuple, j: int, blur: int = 26) -> tu
     return parts, f"gq{j}"
 
 
-PUSH_DUR = 0.45  # a vertical push between the speaker and a B-roll shot (a client's measured edit: 0.40-0.50 s)
+PUSH_DUR = 0.80  # a vertical push between the speaker and a B-roll shot (measured on professional edits: 0.63-0.97 s)
+PUSH_EASE = 2.7  # ease-in only: it creeps (15% of the move in the first half), is fastest at the end, lands hard
+PUSH_FAST = (0.65, 1.0)  # the share of the move with motion blur: where it is fastest
+
+
+def push_seconds(item: dict, pushes: list) -> float:
+    """How long each push of a shot takes. A short shot gets a shorter move: two that overlapped left the frame
+    black, and one longer than its shot never landed."""
+    return min(item.get("push_dur", PUSH_DUR), item["dur"] / max(len(pushes), 1))
 
 
 def push_y(at: float, dur: float, d: float, pushes: list, H: int, style: str = "push") -> tuple[str, str]:
     """overlay y expressions for a B-roll shot that pushes in (its first d seconds) and/or out (its last d), and for
-    the shot under it. In: the B-roll comes down from above while the speaker is pushed down out of frame. Out: the
-    B-roll carries on down and the speaker comes in from above. Eased in and out (smoothstep)."""
-    def ease(t0):
-        p = f"min(max((t-{_r(t0)})/{d},0),1)"
-        return f"({p}*{p}*(3-2*{p}))"
+    the shot under it. Push: the incoming shot comes down from above, attached to the leaving one, which goes out at
+    the bottom. Drop: the leaving shot falls away and uncovers the arriving one, which stays still (on enter the
+    caller draws the speaker over the shot while it falls). Both ease in (p^2.7) and land hard."""
+    def e(t0):
+        return f"pow(min(max((t-{_r(t0)})/{d},0),1),{PUSH_EASE})"
     base, shot = [], []
-    if style == "drop":  # May-1: the leaving shot accelerates away over black, the arriving one lands in the last 40%
-        def p(t0):
-            return f"min(max((t-{_r(t0)})/{d},0),1)"
-
-        def out_(t0):  # ease-in: 0 -> 1
-            return f"pow({p(t0)},2.2)"
-
-        def in_(t0):  # 1 -> 0, ease-out, starting at 60%
-            return f"pow(1-min(max(({p(t0)}-0.6)/0.4,0),1),2)"
+    if style == "drop":
         if "enter" in pushes:
-            base.append(f"between(t,{_r(at)},{_r(at + d)})*{H}*{out_(at)}")
-            shot.append(f"lt(t,{_r(at + d)})*(-{H}*{in_(at)})")
+            base.append(f"between(t,{_r(at)},{_r(at + d)})*{H}*{e(at)}")
         if "exit" in pushes:
-            t0 = at + dur - d
-            base.append(f"between(t,{_r(t0)},{_r(at + dur)})*(-{H}*{in_(t0)})")
-            shot.append(f"gte(t,{_r(t0)})*{H}*{out_(t0)}")
-        return "+".join(base), "+".join(shot) or "0"
+            shot.append(f"gte(t,{_r(at + dur - d)})*{H}*{e(at + dur - d)}")
+        return "+".join(base) or "0", "+".join(shot) or "0"
     if "enter" in pushes:
-        base.append(f"between(t,{_r(at)},{_r(at + d)})*{H}*{ease(at)}")
-        shot.append(f"lt(t,{_r(at + d)})*(-{H}+{H}*{ease(at)})")
+        base.append(f"between(t,{_r(at)},{_r(at + d)})*{H}*{e(at)}")
+        shot.append(f"lt(t,{_r(at + d)})*(-{H}+{H}*{e(at)})")
     if "exit" in pushes:
         t0 = at + dur - d
-        base.append(f"between(t,{_r(t0)},{_r(at + dur)})*(-{H}+{H}*{ease(t0)})")
-        shot.append(f"gte(t,{_r(t0)})*{H}*{ease(t0)}")
+        base.append(f"between(t,{_r(t0)},{_r(at + dur)})*(-{H}+{H}*{e(t0)})")
+        shot.append(f"gte(t,{_r(t0)})*{H}*{e(t0)}")
     return "+".join(base), "+".join(shot) or "0"
 
 
@@ -431,16 +429,25 @@ def video_filter(plan: dict, src_index: dict | int, broll_inputs: list, gfx_inpu
                          f"setpts=PTS-STARTPTS+{at}/TB,fps={FPS},{fit}[b{j}]")
             pushes = [e for e in ("enter", "exit") if item.get(e) == "push"]
             if pushes:  # the shots slide vertically: the incoming one comes down from the top, pushing the other out
-                pd = item.get("push_dur", PUSH_DUR)
-                base_y, shot_y = push_y(at, dur, pd, pushes, H, item.get("push_style", "push"))
+                pd = push_seconds(item, pushes)
+                style = item.get("push_style", "push")
+                base_y, shot_y = push_y(at, dur, pd, pushes, H, style)
+                drop_in = style == "drop" and "enter" in pushes
+                src = f"sa{j}" if drop_in else cur
+                if drop_in:  # the speaker falls away over the still shot: draw a copy of him on top while he falls
+                    parts.append(f"[{cur}]split[sa{j}][sb{j}]")
                 parts.append(f"color=c=black:s={W}x{H}:r={FPS},format=yuv420p[pk{j}];"
-                             f"[pk{j}][{cur}]overlay=x=0:y='{base_y}':shortest=1[pb{j}]")
+                             f"[pk{j}][{src}]overlay=x=0:y='{base_y}':shortest=1[pb{j}]")
                 parts.append(f"[pb{j}][b{j}]overlay=x=0:y='{shot_y}':{on}:eof_action=pass[pm{j}]")
+                if drop_in:
+                    parts.append(f"[pm{j}][sb{j}]overlay=x=0:y='{base_y}':"
+                                 f"enable='between(t,{_r(at)},{_r(at + pd)})'[pd{j}]")
                 # motion blur: a vertical blur while the shots move fastest (mixing whole frames left ghosts)
-                fast = (0.55, 1.0) if item.get("push_style") == "drop" else (0.2, 0.8)
+                fast = PUSH_FAST
                 wins = ([(at, at + pd)] if "enter" in pushes else []) + ([(at + dur - pd, at + dur)] if "exit" in pushes else [])
                 blur = "+".join(f"between(t,{_r(a + fast[0] * pd)},{_r(a + fast[1] * pd)})" for a, b in wins)
-                parts.append(f"[pm{j}]avgblur=sizeX=1:sizeY={max(2, H // 120)}:enable='{blur}'[ob{j}]")
+                parts.append(f"[{'pd' if drop_in else 'pm'}{j}]avgblur=sizeX=1:sizeY={max(2, H // 120)}:"
+                             f"enable='{blur}'[ob{j}]")
             else:
                 parts.append(f"[{cur}][b{j}]overlay={on}:eof_action=pass[ob{j}]")
         cur = f"ob{j}"
@@ -607,6 +614,9 @@ def build_base(project: Path, plan: dict, size: tuple) -> Path:
     project = Path(project)
     base, keyf = project / "work" / "base.mp4", project / "work" / "base.key"
     srcs = list(dict.fromkeys(s["src"] for s in plan["segments"]))
+    to709 = {s: color.to_rec709(ffmpeg.probe(project / s)) for s in srcs}  # HDR and BT.601 sources, "" for the rest
+    if any(to709.values()):
+        plan = {**plan, "segments": [{**s, "_to709": to709[s["src"]]} for s in plan["segments"]]}
     graph = ";".join(segments_filter(plan, {s: i for i, s in enumerate(srcs)}, size, seeked=True))
     key = _key(segment_inputs(plan), graph, [_stat(project / s) for s in srcs], size)
     if base.exists() and keyf.exists() and keyf.read_text() == key:
@@ -642,8 +652,31 @@ def jobs() -> int:
     return max(1, int(os.environ.get("EDITOR_JOBS") or (os.cpu_count() or 2) // 2))
 
 
+class RenderBusy(RuntimeError):
+    """Another render is running on this project."""
+
+
 def render(project, plan: dict, style: dict, draft: bool = False) -> dict:
-    """draft: a fast encode for feedback rounds (veryfast, lighter quality); the final render keeps medium/CRF 20."""
+    """draft: a fast encode for feedback rounds (veryfast, lighter quality); the final render keeps medium/CRF 20.
+    One render at a time per project: two at once delete each other's work files mid-write, so a second one stops
+    at once."""
+    import fcntl
+    project = Path(project).resolve()
+    (project / "work").mkdir(parents=True, exist_ok=True)
+    lock = open(project / "work" / ".render.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.close()
+        raise RenderBusy(f"another render is running on {project}; wait for it to finish") from None
+    try:
+        return _render(project, plan, style, draft)
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        lock.close()
+
+
+def _render(project, plan: dict, style: dict, draft: bool = False) -> dict:
     project = Path(project).resolve()
     size = FORMATS[plan["format"]]
     total = timeline_duration(plan)
@@ -702,6 +735,8 @@ def render(project, plan: dict, style: dict, draft: bool = False) -> dict:
         files = list(pool.map(lambda x: render_graphic({**x[1], "slot": x[2]}, style, size, work / f"gfx-{x[0]}.mov",
                                                         project), specs))
     gfx = [(g, f) for (_, g, _), f in zip(specs, files)]
+    (work / "graphics.json").write_text(json.dumps(  # which clip each graphic became: review measures them
+        [{"spec": g, "file": os.path.relpath(f, work)} for g, f in gfx], ensure_ascii=False))
     stage(f"graphics ({len(gfx)}, {jobs()} at once)")
 
     desk_files, person_files, behind_files = [], [], {}

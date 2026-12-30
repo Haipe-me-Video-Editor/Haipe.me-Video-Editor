@@ -21,7 +21,7 @@ def load(path=None) -> str | None:
 
 def note(path=None, edition: str | None = None) -> str:
     """One line for the start of a job: where the profile is, or (public edition) that the interview has not been
-    done. The internal edition never asks for an interview: its brand skills carry each client's look."""
+    done. The internal edition never asks for an interview: its brand skills carry the look."""
     p = Path(path or PROFILE)
     if load(p):
         return f"profile: {p} (read it before planning)"

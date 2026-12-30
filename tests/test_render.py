@@ -181,13 +181,15 @@ def test_a_push_keeps_its_focus_while_the_zoom_changes():
 
 def test_the_may_burn_and_the_drop_slide():
     parts, _ = render.transitions_filter([{"type": "leak", "at": 2.0, "look": "may"}], "base", (1080, 1920))
-    assert "clip(A*(" in parts[0] and "between(t,1.8,2.4)" in parts[0]  # the May-1 keys run -0.2 .. +0.4 s
+    assert "clip(A*(" in parts[0] and "between(t,1.8,2.4)" in parts[0]  # these keys run -0.2 .. +0.4 s
     base_y, shot_y = render.push_y(1.0, 4.0, 0.5, ["enter", "exit"], 1920, style="drop")
-    assert "pow(" in base_y and "-0.6)/0.4" in shot_y  # the arriving shot lands in the last 40%
+    # the leaving shot eases in (p^2.7) and falls away; the arriving one is uncovered, still
+    assert ",2.7)" in base_y and base_y.startswith("between(t,1.0,1.5)") and shot_y.startswith("gte(t,4.5)")
+    assert render.push_y(1.0, 4.0, 0.5, ["enter"], 1920, style="drop")[1] == "0"
     p = _plan()
     p["broll"][0].update(enter="push", push_style="drop", push_dur=0.4)
     f = render.video_filter(p, {"raw/a.mp4": 0}, [(p["broll"][0], 1)], [], (1080, 1920))
-    assert "avgblur=sizeX=1:sizeY=16:enable='between(t,0.72,0.9)'" in f  # blurred only while it moves fastest
+    assert "avgblur=sizeX=1:sizeY=16:enable='between(t,0.76,0.9)'" in f  # blurred only while it moves fastest
 
 
 def test_glass_blurs_the_frame_under_its_card():
@@ -199,3 +201,23 @@ def test_glass_blurs_the_frame_under_its_card():
     disc, _ = render.glass_parts({"type": "glass", "at": 0, "dur": 1, "box": [0.5, 0.5, 0.9, 0.7], "shape": "disc"},
                                  "base", (1080, 1920), 1)
     assert "hypot(" in ";".join(disc)
+
+
+def test_a_second_render_on_the_same_project_stops_at_once(tmp_path):
+    import fcntl
+    import pytest
+    (tmp_path / "work").mkdir()
+    held = open(tmp_path / "work" / ".render.lock", "w")
+    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        with pytest.raises(render.RenderBusy):
+            render.render(tmp_path, {"format": "9:16"}, {})
+    finally:
+        held.close()
+
+
+def test_pushes_never_overlap_or_outlast_a_short_shot():
+    from editor.render import PUSH_DUR, push_seconds
+    assert push_seconds({"dur": 1.2}, ["enter", "exit"]) == 0.6
+    assert push_seconds({"dur": 0.5}, ["enter"]) == 0.5
+    assert push_seconds({"dur": 4.0}, ["enter", "exit"]) == PUSH_DUR

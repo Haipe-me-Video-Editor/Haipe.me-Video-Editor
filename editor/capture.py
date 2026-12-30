@@ -163,7 +163,6 @@ def capture(url: str, out, steps: list | None = None, device: str = "phone", wai
         if hide:
             page.add_style_tag(content=", ".join(hide) + " { display: none !important; }")
         page.wait_for_timeout(int(wait * 1000))
-        found = {sel: page.locator(sel).first.bounding_box() for sel in boxes or []}
         frames = []
         if video:
             cdp = ctx.new_cdp_session(page)
@@ -180,6 +179,7 @@ def capture(url: str, out, steps: list | None = None, device: str = "phone", wai
                                               "everyNthFrame": 1})
             page.wait_for_timeout(300)
         shots = _run_steps(page, steps or [], out.parent)
+        found = {sel: page.locator(sel).first.bounding_box() for sel in boxes or []}  # after taps and scrolls
         if video:
             page.wait_for_timeout(500)
             cdp.send("Page.stopScreencast")

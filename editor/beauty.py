@@ -12,6 +12,7 @@ import sys
 import cv2
 import numpy as np
 
+from . import color
 from .retouch import CHEEKS, LIPS, Smoother, landmarker, landmarks, retouch_frame
 INNER_LIPS = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]
 UPPER_LID = {"r": [33, 246, 161, 160, 159, 158, 157, 173, 133], "l": [263, 466, 388, 387, 386, 385, 384, 398, 362]}
@@ -96,7 +97,8 @@ def video(src, dst, keep):
     rng = ranges_from_keep(keep)
     inside = lambda t: any(a - 0.02 <= t <= b + 0.02 for a, b in rng)
     def frames():
-        pr = subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
+        pr = subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-vf", color.RGB_IN + ",format=bgr24",
+                               "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
                               stdout=subprocess.PIPE)
         i = 0
         while True:
@@ -127,8 +129,7 @@ def video(src, dst, keep):
     print("landmarks", len(P_of), "faces", sum(p is not None for p in P_of.values()), flush=True)
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
                             "-r", "30000/1001", "-i", "-", "-i", src, "-map", "0:v", "-map", "1:a", "-c:v", "libx264",
-                            "-preset", "slow", "-crf", "8", "-pix_fmt", "yuv420p", "-color_primaries", "bt709",
-                            "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "copy", dst], stdin=subprocess.PIPE)
+                            "-preset", "slow", "-crf", "8", "-vf", color.RGB_TO_FILE, *color.TAGS, "-c:a", "copy", dst], stdin=subprocess.PIPE)
     for i, f in frames():
         enc.stdin.write((beauty(f, P_of[i], cx[i]) if i in P_of else f).tobytes())
     enc.stdin.close(); enc.wait()
