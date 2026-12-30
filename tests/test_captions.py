@@ -199,11 +199,11 @@ def test_a_caption_line_never_runs_across_a_cut():
 
 def test_chunk_br_and_glue_steer_lines_by_hand():
     w = lambda t, s, **k: {"w": t, "start": s, "end": s + 0.2, "seg": 0, **k}
-    words = [w("على", 0.0, glue=True), w("منصة", 0.25, glue=True), w("الموقع", 0.5, br=True), w("حق", 0.75), w("الخمس", 1.0, glue=True),
-             w("فائزين", 1.25, br=True), w("على", 1.5, glue=True), w("الـ", 1.75, glue=True), w("Silver", 2.0, glue=True),
-             w("Sticker", 2.25)]
+    words = [w("على", 0.0, glue=True), w("رف", 0.25, glue=True), w("المطبخ", 0.5, br=True), w("حق", 0.75), w("العشر", 1.0, glue=True),
+             w("ضيوف", 1.25, br=True), w("على", 1.5, glue=True), w("الـ", 1.75, glue=True), w("Lemon", 2.0, glue=True),
+             w("Cake", 2.25)]
     lines = [" ".join(x["w"] for x in ln) for ln in captions.chunk(words, max_words=3, max_chars=12)]
-    assert lines == ["على منصة الموقع", "حق الخمس فائزين", "على الـ Silver Sticker"]
+    assert lines == ["على رف المطبخ", "حق العشر ضيوف", "على الـ Lemon Cake"]
 
 
 def test_timeline_words_carry_br_and_glue():
@@ -230,3 +230,13 @@ def test_caption_colours_land_on_the_true_colour_after_libass_bt601():
         y601 = 0.299 * rr + 0.587 * gg + 0.114 * bb
         got = (y601, (bb - y601) / 1.772, (rr - y601) / 1.402)
         assert max(abs(a - c) for a, c in zip(want, got)) < 2.5 / 255
+
+
+def test_a_translated_arabic_line_that_opens_on_a_latin_name_runs_right_to_left():
+    from editor import captions
+    from editor.style import load_style
+    line = {"start": 0, "end": 1, "hook": False, "words": [{"w": "hello", "start": 0, "end": 1}], "tr": "YouTube يساعدك اليوم"}
+    for mode in ("ar", "bilingual"):
+        events = [x for x in captions.to_ass([line], load_style(), (1080, 1920), mode).splitlines() if x.startswith("Dialogue")]
+        assert "\u200fYouTube" in events[0]
+        assert not any("\u200f" in e and "hello" in e for e in events)

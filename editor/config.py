@@ -36,10 +36,16 @@ def vertical_size(value: str | None) -> tuple:
 FORMATS["9:16"] = vertical_size(os.environ.get("EDITOR_SIZE"))
 FINAL_CRF = int(os.environ.get("EDITOR_CRF", "20"))  # x264 CRF of the final encode; 15 for a high-quality master
 
-# Which edition this copy is. The repo is the internal engine; scripts/publish_public.py writes "public" into the
-# public copy, where a finished video stays on the user's computer unless they ask for a link, and the first-run
-# interview is offered. Nothing else differs.
+# Which edition this copy is. The internal engine says "internal"; the public copy says "public": there a finished
+# video stays on the user's computer unless they ask for a link, the first-run interview is offered, and the spoken
+# language is detected (default_language).
 EDITION = "public"
+
+
+def default_language() -> str:
+    """The language a raw or a reel is transcribed in when none is named: "auto" (detect it) in the public
+    edition, where the speaker can be anyone; the internal edition assumes Arabic."""
+    return "ar" if EDITION == "internal" else "auto"
 
 
 class MissingTool(RuntimeError):

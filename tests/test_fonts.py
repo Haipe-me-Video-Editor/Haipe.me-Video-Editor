@@ -110,5 +110,5 @@ def test_narrow_scales_outlines_advances_and_mark_anchors():
 def test_arabic_text_gets_an_arabic_face_drawn_right_to_left(monkeypatch):
     from editor import fonts
     monkeypatch.setattr(fonts, "ensure_font", lambda family: family)
-    assert fonts.face_for("BINANCE اتهكرت", "Montserrat") == ("Tajawal ExtraBold", "rtl")
+    assert fonts.face_for("BREAD جاهز", "Montserrat") == ("Tajawal ExtraBold", "rtl")
     assert fonts.face_for("BREAKING", "Montserrat") == ("Montserrat", None)

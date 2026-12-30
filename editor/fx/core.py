@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import cutout, ffmpeg, fonts, quality
+from .. import color, cutout, ffmpeg, fonts, quality
 from ..config import GSAP_JS, ROOT_DIR
 from ..graphics.render import RENDER_ARGS, _hf, check_output
 from ..graphics.spring import SPRING_TAG
@@ -80,10 +80,10 @@ class Ctx:
         """with ctx.writer() as w: w(frame) — RGB to an H.264 clip (self.out by default), or RGBA to ProRes 4444."""
         out = Path(out or self.out)
         fmt = "rgba" if alpha else "rgb24"
-        codec = (["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"] if alpha else
-                 ["-c:v", "libx264", *quality.inter(), "-pix_fmt", "yuv420p"])
+        codec = (["-vf", color.RGBA_OUT + ",format=yuva444p10le", "-c:v", "prores_ks", "-profile:v", "4444"] if alpha
+                 else ["-vf", color.RGB_TO_FILE, "-c:v", "libx264", *quality.inter()])
         p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", fmt, "-s",
-                              f"{self.W}x{self.H}", "-r", str(self.fps), "-i", "-", *codec, str(out)],
+                              f"{self.W}x{self.H}", "-r", str(self.fps), "-i", "-", *codec, *color.TAGS, str(out)],
                              stdin=subprocess.PIPE)
         count = [0]
 

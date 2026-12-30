@@ -20,6 +20,7 @@ def test_base_cut_is_rebuilt_only_when_segments_change(tmp_path, monkeypatch):
     (tmp_path / "raw" / "a.mp4").write_bytes(b"x")
     runs = []
     monkeypatch.setattr(R.ffmpeg, "run", lambda args, cwd=None: (runs.append(1), Path(args[-1]).write_bytes(b"v")))
+    monkeypatch.setattr(R.ffmpeg, "probe", lambda p: {})
     R.build_base(tmp_path, _plan(), (1080, 1920))
     R.build_base(tmp_path, _plan(), (1080, 1920))
     assert len(runs) == 1

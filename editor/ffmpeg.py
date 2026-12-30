@@ -19,10 +19,10 @@ def run(args: list, cwd: Path | None = None) -> str:
     return p.stderr
 
 
-def run_bytes(args: list) -> bytes:
+def run_bytes(args: list, cwd: Path | None = None) -> bytes:
     """Run ffmpeg writing raw output to stdout; return it."""
     cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-loglevel", "error", *map(str, args)]
-    p = subprocess.run(cmd, capture_output=True)
+    p = subprocess.run(cmd, capture_output=True, cwd=cwd)
     if p.returncode != 0:
         raise FFmpegError(f"ffmpeg exited {p.returncode}\n$ {' '.join(cmd)}\n{p.stderr.decode()[-4000:]}")
     return p.stdout
@@ -42,6 +42,7 @@ def probe(path) -> dict:
         "duration": float(data["format"].get("duration", 0.0)),
         "has_audio": audio is not None,
         "width": None, "height": None, "fps": None, "pix_fmt": None, "transfer": None,
+        "space": None,
     }
     if video:
         w, h = int(video["width"]), int(video["height"])
@@ -49,6 +50,7 @@ def probe(path) -> dict:
             w, h = h, w
         num, den = (video.get("avg_frame_rate") or "0/1").split("/")
         info.update(width=w, height=h, pix_fmt=video.get("pix_fmt"), transfer=video.get("color_transfer"),
+                    space=video.get("color_space"),
                     fps=float(num) / float(den) if float(den) else None)
     return info
 

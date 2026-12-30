@@ -16,8 +16,8 @@ container run `bash scripts/setup.sh` once.
   yourself. Never trace, copy or show a reference in the film (`animate-render` refuses a film that contains one).
 - **Code drawing is for explainers, visual effects and add-ons, never for a character.** Diagrams, backgrounds,
   icons, hearts, sparkles, captions and logos are drawn in code. A character the user already has (a mascot, a
-  brand figure) is never redrawn in code: code cannot reach the finish of their artwork, and a code redraw of one
-  was rejected as "very bad art, it doesn't match" (2026-10-21).
+  brand figure) is never redrawn in code: code cannot reach the finish of their artwork, and a redraw never
+  quite matches it.
 - **A character the user owns is animated from its own renders.** Put the pose renders in `comp/art/` (not
   `refs/`), load them before the timeline is built (`Promise.all([document.fonts.ready, loadArt()])` in
   `index.html`), and move, squash and swap them pose to pose with the pivot at the feet; draw only the world and

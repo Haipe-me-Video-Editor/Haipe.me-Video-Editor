@@ -44,9 +44,18 @@ def _moov_first(path) -> bool:
             pos += size
 
 
+def _video_kbps(path) -> float:
+    """The picture's bitrate; from the file's size when the container does not say (webm, mkv)."""
+    data = _streams(path)
+    v = next((s for s in data["streams"] if s.get("codec_type") == "video"), {})
+    return int(v.get("bit_rate") or 0) / 1000 or (
+        Path(path).stat().st_size * 8 / 1000 / max(float(data["format"].get("duration") or 0), 0.1))
+
+
 def qc(video, source=None, size=(1080, 1920), min_kbps: int | None = MASTER_KBPS, cut: bool = False) -> dict:
     """{"passed", "checks": [{"name", "ok", "detail"}]}. `cut`: the edit removed time, so don't compare durations
-    with the source. `min_kbps` None skips the bitrate check (previews)."""
+    with the source. A soft source (a webcam, a compressed download) lowers the bitrate floor to its own: a master
+    cannot hold more than it was given. `min_kbps` None skips the bitrate check (previews)."""
     video = Path(video)
     data = _streams(video)
     v = next((s for s in data["streams"] if s.get("codec_type") == "video"), {})
@@ -88,8 +97,10 @@ def qc(video, source=None, size=(1080, 1920), min_kbps: int | None = MASTER_KBPS
     check("no_frozen_frames", not freezes,
           "none" if not freezes else "frozen " + ", ".join(f"{x:.1f}-{y:.1f}s" for x, y in freezes[:5]))
     if min_kbps:
-        kbps = int(v.get("bit_rate") or 0) / 1000 or (video.stat().st_size * 8 / 1000 / max(info["duration"], 0.1))
-        check("bitrate", kbps >= min_kbps, f"{kbps:.0f} kb/s video, master floor {min_kbps}")
+        floor = min(min_kbps, _video_kbps(source)) if source else min_kbps
+        kbps = _video_kbps(video)
+        check("bitrate", kbps >= floor, f"{kbps:.0f} kb/s video, master floor {floor:.0f}"
+              + (" (the source's own)" if floor < min_kbps else ""))
     return {"passed": all(c["ok"] for c in checks), "checks": checks}
 
 

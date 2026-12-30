@@ -9,7 +9,7 @@ from pathlib import Path
 from . import analyze, broll, captions, color, config, cuts, editjson, faces, ffmpeg, music, profile, score
 from .config import FORMATS
 from .pack import pack
-from .render import render
+from .render import RenderBusy, render
 from .review import review
 from .sheets import contact_sheet
 from .style import load_style
@@ -205,7 +205,10 @@ def cmd_render(a):
     if getattr(a, "master", False):
         os.environ["EDITOR_MASTER"] = "1"  # read by every encode step (editor/quality.py)
     plan = editjson.load(proj / "edit.json")
-    out = render(proj, plan, _style(a, proj, plan), draft=getattr(a, "draft", False))
+    try:
+        out = render(proj, plan, _style(a, proj, plan), draft=getattr(a, "draft", False))
+    except RenderBusy as e:
+        sys.exit(str(e))
     print(f"rendered {out['final']}")
 
 
@@ -358,7 +361,7 @@ def cmd_studio_voice(a):
 
 def cmd_reel_prep(a):
     from . import reel
-    print(reel.prep(a.source, a.work))
+    print(reel.prep(a.source, a.work, a.language))
 
 
 def _upload(a) -> bool:
@@ -382,7 +385,7 @@ def cmd_reel_deliver(a):
     if not a.no_qc:
         from .qc import gate
         gate(out["master"], source=a.source)
-    print(f"master {out['master']}\npreview {out['preview']}")
+    print(f"master {out['master']}\npreview {out['preview']}\nproof {out['proof']}")
     if _upload(a):
         print(f"gofile {gofile(out['master'])}")
 
@@ -408,7 +411,7 @@ def cmd_clips_render(a):
         print(f"{c['name']}: master {c['master']}  preview {c['preview']}")
         if not a.no_qc:
             from .qc import gate
-            gate(c["master"], cut=True)
+            gate(c["master"], source=a.source, cut=True)
         if _upload(a):
             print(f"  gofile {gofile(c['master'])}")
 
@@ -490,6 +493,9 @@ def cmd_fx_sample(a):
                    project=a.project, out=a.out))
 
 
+LANG_HELP = "spoken language (ar, en, fr, ...) or auto to detect it; default: " + config.default_language()
+
+
 def main(argv: list | None = None) -> None:
     ap = argparse.ArgumentParser(prog="editor")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -534,7 +540,8 @@ def main(argv: list | None = None) -> None:
     p.add_argument("--preset", default="natural", choices=["gentle", "natural"])
     p.add_argument("--ass")
     p.add_argument("--chat", action="store_true", help="cap the bitrate to fit the 30 MB chat limit")
-    add("reel-prep", cmd_reel_prep, "source", "work")
+    p = add("reel-prep", cmd_reel_prep, "source", "work")
+    p.add_argument("--language", help=LANG_HELP)
     from . import capture
     p = add("capture", capture.cmd, "url", "out")
     p.add_argument("--steps", help="JSON list of steps: wait, scroll, tap, type, shot")
@@ -595,7 +602,7 @@ def main(argv: list | None = None) -> None:
     p = add("stock-get", cmd_stock_get, "dest")
     p.add_argument("numbers", nargs="+")
     p = add("clips-prep", cmd_clips_prep, "source", "work")
-    p.add_argument("--language", default="ar", choices=["ar", "en"])
+    p.add_argument("--language", help=LANG_HELP)
     p = add("qc", cmd_qc, "video")
     p.add_argument("--source", help="the original clip: the length must match unless --cut")
     p.add_argument("--cut", action="store_true", help="the edit removed time; skip the length check")
@@ -637,7 +644,7 @@ def main(argv: list | None = None) -> None:
     p.add_argument("--format", default="9:16", choices=sorted(FORMATS))
     add("face-focus", cmd_face_focus, "project")
     p = add("takes", cmd_takes, "raw", "workdir")
-    p.add_argument("--language", default="ar")
+    p.add_argument("--language", help=LANG_HELP)
     p.add_argument("--keep", help="unit numbers (from takes.md) to keep, comma-separated")
     p.add_argument("--drop", help="unit numbers (from takes.md) to drop, comma-separated")
     p = add("selects", cmd_selects, "raw", "workdir")

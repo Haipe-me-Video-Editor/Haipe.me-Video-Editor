@@ -140,8 +140,8 @@ body{margin:0;background:transparent}
 .ln{display:inline-block;white-space:nowrap;line-height:1.05;will-change:transform,filter,opacity}
 .chrome{background-image:linear-gradient(180deg,#fff 0%%,#fff 48%%,#b4b4b4 80%%,#8c8c8c 100%%);
   -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 %(g)spx rgba(255,255,255,.55));
-  padding:.22em .06em .08em;margin:-.22em -.06em -.08em}
-.grad{-webkit-background-clip:text;background-clip:text;color:transparent;padding:.22em .06em .08em;margin:-.22em -.06em -.08em}
+  padding:.22em .06em .34em;margin:-.22em -.06em -.34em}
+.grad{-webkit-background-clip:text;background-clip:text;color:transparent;padding:.22em .06em .34em;margin:-.22em -.06em -.34em}
 .pill{padding:%(py)spx %(px)spx;border-radius:999px;line-height:1.25;
   background:linear-gradient(180deg,rgba(58,52,74,.86),rgba(30,26,42,.84));
   border:%(bw)spx solid rgba(255,255,255,.42);box-shadow:0 %(sy)spx %(sb)spx rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.25)}
@@ -991,7 +991,7 @@ def _flag(spec: dict, style: dict, size: tuple, font_files: dict) -> str:
 
 
 def _glass(spec: dict, style: dict, size: tuple, font_files: dict) -> str:
-    """The frosted glass card (from a client's measured edits): a light tint, a hairline edge and a soft shadow over
+    """The frosted glass card (measured on professional edits): a light tint, a hairline edge and a soft shadow over
     a region the renderer blurs (render.glass_parts); text stacks go on top as their own graphics. shape: rect |
     disc."""
     W, H = size

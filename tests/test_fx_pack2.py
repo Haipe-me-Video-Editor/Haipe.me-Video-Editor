@@ -186,8 +186,8 @@ def test_renders_exact_frames(tmp_path, spec):
 
 
 def test_news_bars_draws_arabic_right_to_left():
-    # Montserrat has no Arabic letters: the headline came out as empty boxes on a real video (2026-10-27)
-    a = news_bars.sprite("FOMC", "شنو بيصير بنسبة الفوايد؟", 110, (245, 197, 66), 0.0, 900)
+    # Montserrat has no Arabic letters: the headline came out as empty boxes
+    a = news_bars.sprite("NEWS", "ما الجديد في الطقس اليوم؟", 110, (245, 197, 66), 0.0, 900)
     gold = (a[..., 0] > 0.85) & (a[..., 1] > 0.65) & (a[..., 2] < 0.4) & (a[..., 3] > 0.9)
     ink = (a[..., :3].max(-1) < 0.2) & (a[..., 3] > 0.9)
     xs_gold, xs_ink = np.where(gold)[1], np.where(ink)[1]

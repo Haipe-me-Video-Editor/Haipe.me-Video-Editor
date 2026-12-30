@@ -49,6 +49,9 @@ def load(path) -> dict:
         x0, y0, x1, y1 = c["crop"]
         if not (0 <= x0 < x1 <= w / dpr + 0.5 and 0 <= y0 < y1 <= h / dpr + 0.5):
             errs.append(f"card {i}: crop {c['crop']} is outside the {w / dpr:.0f}x{h / dpr:.0f} capture")
+        r = c.get("ring")
+        if r and not (x0 <= r[0] - 6 and y0 <= r[1] - 6 and r[2] + 6 <= x1 and r[3] + 6 <= y1):
+            errs.append(f"card {i}: ring {r} (plus its 6 px glow) runs past the crop {c['crop']}: it would be clipped")
         if c["end"] <= c["at"]:
             errs.append(f"card {i}: ends before it starts")
         if c["at"] < last_end - 0.01:
@@ -164,18 +167,19 @@ class Compositor:
 
 def render(src, screens, out, style: dict) -> Path:
     """src: a 1080x1920 clip (the retouched copy, no captions yet). Writes `out` near-lossless, audio copied."""
-    from . import ffmpeg
+    from . import color, ffmpeg
     from .fonts import ensure_font
     spec = load(screens)
     comp = Compositor(spec, style, str(ensure_font("Sora Light")))
     W, H = SIZE
     fps = ffmpeg.probe(src)["fps"] or 30
-    dec = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(src), "-f", "rawvideo", "-pix_fmt", "bgr24",
+    dec = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(src), "-vf", color.RGB_IN + ",format=bgr24",
+                            "-f", "rawvideo", "-pix_fmt", "bgr24",
                             "-"], stdout=subprocess.PIPE)
     enc = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
                             "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-i", str(src), "-map", "0:v",
-                            "-map", "1:a:0?", "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-pix_fmt", "yuv420p",
-                            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "copy",
+                            "-map", "1:a:0?", "-vf", color.RGB_TO_FILE, "-c:v", "libx264", "-preset", "slow", "-crf", "12",
+                            *color.TAGS, "-c:a", "copy",
                             "-shortest", str(out)], stdin=subprocess.PIPE)
     n, i = W * H * 3, 0
     try:

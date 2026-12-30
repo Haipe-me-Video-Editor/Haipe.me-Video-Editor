@@ -12,7 +12,7 @@ CSS = """
 body{margin:0;background:transparent}
 #root{position:relative;width:100%%;height:100%%;overflow:hidden;font-family:%(family)s,sans-serif;color:%(ink)s;--k:%(scale)s}
 .clip{position:absolute;inset:0}
-#slot{position:absolute;top:%(top)s%%;height:%(height)s%%;left:6%%;right:12%%;display:flex;align-items:center}
+#slot{position:absolute;top:%(top)s%%;height:%(height)s%%;left:6%%;right:%(right)s%%;display:flex;align-items:center}
 .card{position:relative;width:100%%;box-sizing:border-box;padding:4vmin 5vmin;border-radius:2.2vmin;
   background:rgba(7,8,10,.82);border:1px solid rgba(255,255,255,.14)}
 .hook{font-weight:700;font-size:9vmin;line-height:1.1}
@@ -36,7 +36,7 @@ body{margin:0;background:transparent}
 .kinetic.latin{text-transform:uppercase}
 .kinetic .u{display:inline-block;will-change:transform}
 .kinetic.behind{font-size:17vmin;line-height:.95;letter-spacing:-.4vmin}
-#behind,#center{position:absolute;top:16%%;height:30%%;left:5%%;right:12%%;display:flex;align-items:center;justify-content:center}
+#behind,#center{position:absolute;top:16%%;height:30%%;left:5%%;right:%(right)s%%;display:flex;align-items:center;justify-content:center}
 #center{top:30%%;height:36%%;background:radial-gradient(ellipse closest-side,rgba(0,0,0,.5),transparent)}
 #center .kinetic{font-size:13vmin}
 .kinetic .shine{position:absolute;inset:0;color:#fff;pointer-events:none;
@@ -203,6 +203,7 @@ def composition_html(spec: dict, style: dict, size: tuple, font_files: dict, log
     slot = {"top": slot["top"] * 100, "height": slot["height"] * 100, "scale": slot["scale"]} if slot else DEFAULT_SLOT
     css = CSS % {"latin": font_files["latin"], "arabic": font_files["arabic"],
                  "family": '"BrandAR"' if rtl else '"BrandLT"', "ink": style["ink"], "accent": style["accent"],
+                 "right": round(safezone.RIGHT * 100, 1),
                  "credit_bottom": round(safezone.BOTTOM * 100 + 1, 1),
                  "up": style.get("up", "#22c55e"), "down": style.get("down", "#ef4444"),
                  "bg": style.get("bg", "#101114"), "bg2": style.get("bg2", style.get("bg", "#101114")),

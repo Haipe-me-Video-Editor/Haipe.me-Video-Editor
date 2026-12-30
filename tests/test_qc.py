@@ -33,3 +33,9 @@ def test_duration_must_match_the_source_unless_cut(tmp_path):
                   audio="sine=f=440:d=3:sample_rate=48000")
     assert not _by_name(qc(short, source=src, size=(108, 192), min_kbps=None))["duration_matches_source"]["ok"]
     assert "duration_matches_source" not in _by_name(qc(short, source=src, size=(108, 192), min_kbps=None, cut=True))
+
+
+def test_a_soft_source_lowers_the_bitrate_floor_to_its_own(tmp_path):
+    src = _clip(tmp_path / "soft.mp4")
+    assert not _by_name(qc(src, size=(108, 192), min_kbps=8000))["bitrate"]["ok"]
+    assert _by_name(qc(src, source=src, size=(108, 192), min_kbps=8000))["bitrate"]["ok"]

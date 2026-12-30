@@ -70,8 +70,16 @@ def whisper_words(wav, language: str, glossary: list, model=None) -> list:
 
 
 def detect_language(wav, model=None) -> str:
-    _, info = _whisper(model).transcribe(str(wav), language=None, vad_filter=True)
+    """`wav`: a file, or 16 kHz mono samples."""
+    _, info = _whisper(model).transcribe(wav if hasattr(wav, "shape") else str(wav), language=None, vad_filter=True)
     return info.language
+
+
+def resolve_language(language: str | None, wav, model=None) -> str:
+    """The language to transcribe in: the one named, or the one heard when it is "auto" (None: the edition's default)."""
+    from .config import default_language
+    language = language or default_language()
+    return detect_language(wav, model) if language == "auto" else language
 
 
 def arabic_engine():

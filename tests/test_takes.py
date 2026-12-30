@@ -20,12 +20,12 @@ def test_norm_folds_spelling_variants_and_keeps_digits():
 
 
 def test_asr_loops_are_cut_down():
-    words = W("والفرق " * 12 + "يغير", 0.0)
-    assert [w["w"] for w in T.drop_loops(words)] == ["والفرق"] * 3 + ["يغير"]
+    words = W("والعجين " * 12 + "يغير", 0.0)
+    assert [w["w"] for w in T.drop_loops(words)] == ["والعجين"] * 3 + ["يغير"]
 
 
 def test_two_voices_split_by_level_per_phrase():
-    words = W("يعني بتدفع القيمة الكاملة", 0.0) + W("اوكي تاني", 3.0) + W("للكمية اللي انت اخترتها", 5.0)
+    words = W("يعني بتخبز العجينة الكبيرة", 0.0) + W("اوكي تاني", 3.0) + W("للحفلة اللي انت جهزتها", 5.0)
     levels = [-12.0] * 4 + [-24.0, -23.0] + [-13.0] * 4
     T.mark_speaker(words, levels)
     assert [w["off"] for w in words] == [False] * 4 + [True] * 2 + [False] * 4
@@ -36,8 +36,8 @@ def test_one_voice_has_no_split():
 
 
 def test_the_last_complete_take_wins_and_chatter_goes():
-    words = (W("يعني بتدفع", 0.0) + W("يعني بتدفع القيمة كاملة للكمية", 2.0) + W("اوكي", 6.0)
-             + W("يعني بتدفع القيمة الكاملة للكمية اللي انت اخترتها", 8.0))
+    words = (W("يعني بتخبز", 0.0) + W("يعني بتخبز العجينة كبيرة للحفلة", 2.0) + W("اوكي", 6.0)
+             + W("يعني بتخبز العجينة الكبيرة للحفلة اللي انت جهزتها", 8.0))
     us = T.units(words)  # the lone "okay" is trimmed away entirely
     v = T.pick(us)
     assert [x["keep"] for x in v] == [False, False, True]
@@ -45,13 +45,13 @@ def test_the_last_complete_take_wins_and_chatter_goes():
 
 
 def test_words_to_the_crew_come_off_a_take_and_mark_talk_inside_it():
-    take = W("والفرق يغير كل شيء في قرارك حلو ممتاز", 0.0)
-    assert [w["w"] for w in T.trim_talk(take)][-1] == "قرارك"
+    take = W("والعجين يرتاح نصف ساعة في الفرن حلو ممتاز", 0.0)
+    assert [w["w"] for w in T.trim_talk(take)][-1] == "الفرن"
     assert T.is_chatter(W("يبقى اوكي يعني انا قلت هنا", 0.0))
 
 
 def test_off_camera_voice_is_never_kept():
-    words = W("خلينا نعيدها من الاول", 0.0) + W("سبعة من كل عشر متداولين", 3.0)
+    words = W("خلينا نعيدها من الاول", 0.0) + W("ثلاثة من كل خمس وصفات", 3.0)
     for w in words[:4]:
         w["off"] = True
     v = T.pick(T.units(words))
@@ -59,13 +59,13 @@ def test_off_camera_voice_is_never_kept():
 
 
 def test_a_stumble_after_a_good_take_goes():
-    words = W("والعقد ده تقدر تستخدمه للمضاربة او التحوط", 0.0) + W("للمضاربة او التحوط", 4.0)
+    words = W("والخبز ده تقدر تحضره للفطور او العشاء", 0.0) + W("للفطور او العشاء", 4.0)
     v = T.pick(T.units(words))
     assert [x["keep"] for x in v] == [True, False]
 
 
 def test_new_lines_that_share_a_word_are_both_kept():
-    words = W("اما في المشتقات انت ما بتشتري الاصل", 0.0) + W("من مزايا المشتقات مرونة اكبر", 4.0)
+    words = W("اما في المخبوزات انت ما بتستعمل السكر", 0.0) + W("من مزايا المخبوزات نكهة اكبر", 4.0)
     assert [x["keep"] for x in T.pick(T.units(words))] == [True, True]
 
 

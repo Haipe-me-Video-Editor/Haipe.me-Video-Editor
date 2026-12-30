@@ -4,13 +4,13 @@ import sys
 import time
 from pathlib import Path
 
-from .. import ffmpeg, quality
+from .. import color, ffmpeg, quality
 from . import registry
 from .core import Ctx, spec_key
 
 COMMON = ("type", "at", "dur", "note", "captions")  # captions: keep | hide (default: the effect's CAPTIONS)
 
-# House rule (2026-10-25): the footage keeps its camera colour on every edit, under any condition. Effects
+# House rule: the footage keeps its camera colour on every edit, under any condition. Effects
 # whose point is to recolour it are refused; the others are held to their colour-true options.
 RECOLOURS = {"film_look": "a warm film grade", "color_pop": "the room in black and white or tinted",
              "noir_minimal": "the speaker in black and white", "glitch": "an RGB split over the footage"}
@@ -84,7 +84,7 @@ def render_window(video, spec: dict, work, style: dict, size, fps, project=None)
     ffmpeg.run(["-ss", f"{spec['at'] - lead:.3f}", "-i", video, "-vf",
                 f"fps={fps},trim=start={lead:.4f},setpts=PTS-STARTPTS,scale={size[0]}:{size[1]}",
                 "-frames:v", n, "-an", "-c:v", "libx264", *quality.inter("veryfast", 10), "-pix_fmt", "yuv420p",
-                seg])
+                *color.TAGS, seg])
     ctx = Ctx(seg, wdir / "out.mp4", spec, style, wdir, size, fps, project)
     t0 = time.time()
     mod.render(ctx)
@@ -119,5 +119,5 @@ def apply_fx(video, fx: list, work, style: dict, size=(1080, 1920), fps: float =
     chain.append(f"[{cur}]format=yuv420p[v]")
     audio = ["-map", "0:a?", "-c:a", "copy"]
     ffmpeg.run([*args, "-filter_complex", ";".join(chain), "-map", "[v]", *audio, "-c:v", "libx264", *quality.inter(),
-                "-r", fps, "-t", f"{info['duration']:.4f}", "-movflags", "+faststart", out])
+                *color.TAGS, "-r", fps, "-t", f"{info['duration']:.4f}", "-movflags", "+faststart", out])
     return out

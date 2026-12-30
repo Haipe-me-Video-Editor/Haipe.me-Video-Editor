@@ -1,6 +1,6 @@
 """Find the right take of every line in a long raw recording: many retakes, an off-camera director, one camera file.
 
-Learned from a client shoot (29 min of raw, a 2 min finished edit) by aligning the edit back onto the raw:
+Learned from a professional shoot (a half-hour raw, a two-minute finished edit) by aligning the edit back onto the raw:
 - The presenter says each line until it is right; the editor keeps the LAST complete take of each line and drops every
   earlier attempt, false start and fragment. A sentence is sometimes joined from the best halves of two takes.
 - The off-camera director (prompts, "okay", "again", notes) is off the presenter's lav: about 7-12 dB quieter. None of
@@ -155,7 +155,7 @@ def is_chatter(unit: list) -> bool:
 
 
 def trim_talk(unit: list) -> list:
-    """A take with the crew's reply run onto it ("... في قرارك. حلو، ممتاز"): the words to the crew come off its
+    """A take with the crew's reply run onto it ("... في الفرن. حلو، ممتاز"): the words to the crew come off its
     edges."""
     a, b = 0, len(unit)
     while a < b and norm(unit[a]["w"]) in TALK | FILLERS:
@@ -301,7 +301,7 @@ def speech_chunks(db: np.ndarray, max_len: float = 25.0, min_gap: float = 0.5) -
     return [[max(0.0, round(a - 0.15, 2)), round(b + 0.15, 2)] for a, b in merged if b - a >= 0.2]
 
 
-def transcribe_chunks(audio: np.ndarray, chunks: list, language: str = "ar", model=None, log=None) -> list:
+def transcribe_chunks(audio: np.ndarray, chunks: list, language: str | None = None, model=None, log=None) -> list:
     """Whisper on each speech chunk on its own: no ASR loops and no dropped stretches, which a single pass over a
     half-hour file produces. Words as [{w, start, end}] in file seconds."""
     if model is None:
@@ -309,6 +309,8 @@ def transcribe_chunks(audio: np.ndarray, chunks: list, language: str = "ar", mod
 
         from .transcribe import WHISPER_MODEL
         model = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
+    from .transcribe import resolve_language
+    language = resolve_language(language, audio, model)
     words = []
     for a, b in chunks:
         segs, _ = model.transcribe(audio[int(a * 16000):int(b * 16000)], language=language, vad_filter=False,
@@ -449,7 +451,7 @@ def write_selects(src, pieces: list, dst, rotate: int = 0, size: tuple = (1440, 
     return dst
 
 
-def build(src, workdir, language: str = "ar", keep=(), drop=(), words=None, gaze: bool = True, log=print) -> dict:
+def build(src, workdir, language: str | None = None, keep=(), drop=(), words=None, gaze: bool = True, log=print) -> dict:
     """The whole step: chunked transcript (cached in takes-words.json), voices, units, picks, and where he reads off
     the lens (gaze.json, cached); writes takes.json and takes.md in workdir. Returns the takes.json record."""
     workdir = Path(workdir)

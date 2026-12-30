@@ -12,3 +12,13 @@ def test_default_chain_is_e3():
 def test_a_voice_profile_overrides_and_switches_steps_off():
     c = voice.chain({"denoise": 0, "residual_nr": 0, "notches": [], "exciter": 0, "comp_ratio": 1}, model="m.rnnn")
     assert not any(x in c for x in ("arnndn", "afftdn", "bandreject", "aexciter", "acompressor"))
+
+
+def test_a_quiet_peaky_voice_is_brought_to_the_target(tmp_path):
+    from editor import analyze, ffmpeg, voice
+    wav = tmp_path / "v.wav"
+    ffmpeg.run(["-f", "lavfi", "-i", "aevalsrc='0.12*sin(2*PI*300*t)+0.7*sin(2*PI*180*t)*lt(mod(t,0.5),0.01)':s=48000:d=5",
+                "-ac", "1", wav])
+    before = analyze.loudness(wav)["input_i"]
+    m = analyze.loudness(voice.settle_loudness(wav))
+    assert before < -15 and abs(m["input_i"] + 14) <= 1 and m["input_tp"] <= -0.9
