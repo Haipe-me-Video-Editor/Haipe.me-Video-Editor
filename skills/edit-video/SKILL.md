@@ -1,6 +1,6 @@
 ---
 name: edit-video
-description: Edit talking-head video in English, Arabic or both like a professional editor — cuts silences, fillers and retakes; accurate captions in the spoken language, Arabic, English or bilingual; HyperFrames motion graphics; B-roll from the user's library; music ducked under speech; then renders and quality-checks a 9:16 video. Free tools only; real footage first. Use when the user drops or shares a clip, says "edit this video", "make a reel from this", or names this skill. If a brand skill (`<brand>-video`) matches the video, follow it too: it adds that brand's overrides on top of this skill.
+description: Edit talking-head video in English, Arabic or both like a professional editor — cuts silences, fillers and retakes; accurate captions in the spoken language, Arabic, English or bilingual; HyperFrames motion graphics; B-roll from the user's library; music ducked under speech; then renders and quality-checks a 9:16 video. Free tools only; real footage first. Also makes motion graphics videos with no speaker (full-screen titles, numbers, lists, charts on the beat). Use when the user drops or shares a clip, says "edit this video", "make a reel from this", "make a motion graphics video", or names this skill. If a brand skill (`<brand>-video`) matches the video, follow it too: it adds that brand's overrides on top of this skill.
 ---
 
 # Edit video
@@ -160,6 +160,29 @@ meaning was a judgment call.
 
 ## Motion videos (no speaker) and overlays
 
+**A motion film is the default for any video without a speaker** (an explainer, an announcement, tips, a result, a
+promo). It is not cards on a colour: every scene fills the frame, its background keeps moving, each scene pushes,
+opens or wipes over the last, and one accent shape travels through all of them.
+
+1. Write `film.json`: `{"look": "clean", "scenes": [...]}`. Scenes: `title` {text, kicker?, sub?}, `words` {text} (lands
+   word by word), `number` {value, prefix?, suffix?, label, from?, decimals?}, `list` {title?, items (1-6)}, `chart`
+   {title?, values, labels, kind: bar|line, unit?, highlight?}, `quote` {text, by?}, `compare` {a: {label, text}, b:
+   {label, text}}, `image` {src, text?} (a real screenshot or photo), `end` {text, sub?, logo?}. `hi` marks words in the
+   accent. Optional on any scene: `dur`, `transition` (push slide iris wipe zoom cut), `ground` (0, 1, 2: which colours).
+2. Pick one look for the whole film from the subject and the creator profile: `clean` (tips, products), `bold` (launches,
+   sport, news), `elegant` (hospitality, beauty, property), `playful` (family, food, events), `finance` (data, business).
+   `--style <brand>` puts it in the brand's own colours and fonts.
+3. `python -m editor motion <project> --scenes film.json [--look bold] [--format 9:16|1:1|16:9] --stills` draws a contact
+   sheet in seconds. Look at every frame: one idea a scene, eight words or fewer in a title, no two number scenes in a
+   row, the strongest scene first. Fix the film, not the engine.
+4. Find a track (`music-find`), then `python -m editor motion <project> --scenes film.json --music <track>`: scene changes
+   move onto its beats and each change and arrival gets its sound. Then `render` and `review`. After a change to
+   film.json run the same command again; the music and anything you added to edit.json stay.
+
+Four to eight scenes, 12 to 30 s. Numbers, quotes and results come from the user or a checked source, never made up. Arabic
+scenes run right to left by themselves; one film can mix both languages. Captions stay off: the words are the film.
+
+For a video on a brand loop or with your own cards, make an empty base instead:
 `python -m editor motion <project> --dur <s> [--bg <loop.mp4> | --color <#hex>]` makes a silent base (a brand
 loop looped to length, or a colour) with edit.json ready; add graphics, overlays, sfx and music, then `render`.
 `overlays[]` composite a clip or image over the edit: `{file, at, dur, src_in?, key?: alpha|green, color?, x?, y?,

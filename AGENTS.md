@@ -55,7 +55,10 @@ watch the contact sheets as a harsh reviewer and fix the top five problems.
 
 ## Animating
 
-When the user asks for an animation or an animated explainer rather than an edit of their footage, follow
+For a motion graphics video with no speaker (tips, an announcement, numbers, a promo made of moving words and
+graphics), follow "Motion videos" in `skills/edit-video/SKILL.md`. It is quick and is the default for such a request.
+
+When the user asks for an illustrated animation or an animated explainer drawn from scratch rather than an edit of their footage, follow
 `skills/animate/SKILL.md`. Every frame is drawn in code and the sound is synthesised, so it needs nothing beyond
 setup.
 
