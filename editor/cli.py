@@ -117,7 +117,10 @@ def _film(a):
     for i, (s, (at, dur)) in enumerate(zip(film["scenes"], times)):
         print(f"{at:6.2f}s  {dur:4.1f}s  scene {i} {s['type']}")
     if a.stills:
-        sheets = motion.stills(film, style, size, times, work / "stills", proj)
+        try:
+            sheets = motion.stills(film, style, size, times, work / "stills", proj)
+        except RuntimeError as e:
+            raise SystemExit(f"film: {e}")
         print("look at: " + ", ".join(str(p) for p in sheets))
         return
     base = motion.render_film(film, style, size, times, proj / "raw" / "base.mp4", work, proj)

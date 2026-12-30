@@ -32,6 +32,7 @@ function buildFilm(tl) {
       for (const el of parts) el.style.fontSize = parseFloat(el.style.fontSize) * 0.96 + "px";
     }
   }
+  for (const c of q(".cnt.down")) c.classList.add("flow");
   const origin = root.getBoundingClientRect();
   const slots = scenes.map(s => {
     const r = s.querySelector(".slot").getBoundingClientRect(), k = W / origin.width;
@@ -126,7 +127,8 @@ function buildFilm(tl) {
     if (d.type === "chart") {
       if (q(id + " .bar").length) tl.fromTo(q(id + " .bar"), {scaleY: 0}, {scaleY: 1, duration: 0.8, stagger: 0.1, ease: "power3.out"}, t + 0.2);
       if (q(id + " .path").length) {
-        tl.fromTo(q(id + " .path"), {strokeDashoffset: 1}, {strokeDashoffset: 0, duration: 1.3, ease: "power2.inOut"}, t + 0.2);
+        const cut = side => `inset(-20% ${d.rtl ? -10 : side}% -20% ${d.rtl ? side : -10}%)`;
+        tl.fromTo(q(id + " .lines svg"), {clipPath: cut(100)}, {clipPath: cut(-10), duration: 1.3, ease: "power1.inOut"}, t + 0.1);
         tl.fromTo(q(id + " .area"), {opacity: 0}, {opacity: 0.18, duration: 0.6, ease: "power1.out"}, t + 1.1);
       }
       on(".val", {y: 24 * u, opacity: 0}, {y: 0, opacity: 1, duration: 0.4, stagger: 0.1}, "snappy", t + 0.6);

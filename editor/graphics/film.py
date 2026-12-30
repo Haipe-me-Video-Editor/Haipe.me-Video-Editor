@@ -129,8 +129,24 @@ def read_time(scene: dict) -> float:
     return round(min(9.0, max(2.4, TR + words_in(scene) / 3.3 + STILL_HOLD.get(scene["type"], .9) + items)), 2)
 
 
+OPTIONAL_TEXT = ("text", "title", "label", "kicker", "sub", "by", "prefix", "suffix", "unit", "src", "logo")
+
+
 def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e15
+
+
+def decimals(s: dict) -> int:
+    """Digits after the point: as asked, else as many as the value itself has (4.7 must not read as 5)."""
+    if s.get("decimals") is not None:
+        return s["decimals"]
+    return max(len(f"{s.get(k) or 0:.4f}".rstrip("0").split(".")[1]) for k in ("value", "from"))
+
+
+def _hi(s: dict) -> list:
+    """The marked words of a scene: one string or a list of them."""
+    h = s.get("hi") or []
+    return [h] if isinstance(h, str) else h
 
 
 def validate(film, project=None) -> list:
@@ -153,8 +169,12 @@ def validate(film, project=None) -> list:
             errs.append(f"{w}: ground must be 0, 1, 2 ... (one of the look's colour sets)")
         if t == "number" and not _num(s.get("value")):
             errs.append(f"{w}: number needs a numeric 'value' (put units in prefix / suffix)")
-        if t == "number" and not (_num(s.get("from", 0)) and s.get("decimals", 0) in range(5)):
+        if t == "number" and not (_num(s.get("from", 0)) and (
+                s.get("decimals") is None or type(s["decimals"]) is int and 0 <= s["decimals"] <= 4)):
             errs.append(f"{w}: 'from' must be a number and 'decimals' 0-4")
+        errs += [f"{w}: '{f}' must be text" for f in OPTIONAL_TEXT if not isinstance(s.get(f) or "", str)]
+        if not (isinstance(_hi(s), list) and all(isinstance(x, str) for x in _hi(s))):
+            errs.append(f"{w}: 'hi' is a list of words from the text")
         if t == "list" and not (isinstance(s.get("items"), list) and 1 <= len(s["items"]) <= 6
                                 and all(isinstance(x, str) and x.strip() for x in s["items"])):
             errs.append(f"{w}: list needs 1 to 6 'items', each a short line")
@@ -204,9 +224,11 @@ def timing(film: dict, beats: list = ()) -> list:
     """Start and length of every scene. With beats, each change of scene moves to the nearest one (at most SNAP s, never
     leaving a scene under 1.2 s); the total keeps its length within the same margin."""
     out, t, plan = [], 0.0, 0.0
-    for s in film["scenes"]:
-        plan += s.get("dur") or read_time(s)
-        end = min((b for b in beats if abs(b - plan) <= SNAP and b - t >= 1.2), key=lambda b: abs(b - plan), default=plan)
+    durs = [s.get("dur") or read_time(s) for s in film["scenes"]]
+    for dur, after in zip(durs, [*durs[1:], 99]):
+        plan += dur
+        ok = [b for b in beats if abs(b - plan) <= SNAP and b - t >= 1.2 and plan + after - b >= 1.2]
+        end = min(ok, key=lambda b: abs(b - plan), default=max(plan, t + 1.2))
         end = round(end * 30) / 30  # on a frame
         out.append((round(t, 4), round(end - t, 4)))
         t = end
@@ -244,7 +266,7 @@ def _deco(kind: str, scene: dict, i: int, size: tuple) -> str:
         return (f'<svg class="dc arcs" data-go="0,0,5,1.05" viewBox="0 0 1000 1000" style="width:{2 * r:.0f}px;height:{2 * r:.0f}px;'
                 f'left:{(.95 if flip else .05) * W - r:.0f}px;top:{(.12 if i % 3 else .88) * H - r:.0f}px">{rings}</svg>')
     if kind == "type":  # the scene's own word, huge, running past in rows
-        said = scene.get("hi") or [scene.get("text") or scene.get("title") or scene.get("label") or ""]
+        said = _hi(scene) or [scene.get("text") or scene.get("title") or scene.get("label") or ""]
         longest = max(re.findall(r"[^\W\d]+", " ".join(said)) or re.findall(r"\w+", " ".join(_strings(scene))) or ["—"], key=len)
         row = " ".join([_e(longest)] * 9)
         return "".join(f'<div class="dc ghost" data-go="{(-1) ** (k + i) * 70},0,0,1" style="top:{y * 100:.0f}%">{row}</div>'
@@ -268,7 +290,9 @@ def _deco(kind: str, scene: dict, i: int, size: tuple) -> str:
 
 def _chart(s: dict) -> str:
     v, labels, unit = s["values"], s["labels"], _e(s.get("unit", ""))
-    hot = s.get("highlight", len(v) - 1 if s.get("kind") == "line" else max(range(len(v)), key=lambda k: v[k]))
+    hot = s.get("highlight")
+    if hot is None:
+        hot = len(v) - 1 if s.get("kind") == "line" else max(range(len(v)), key=lambda k: v[k])
     def val(x):
         return f'<bdi dir="ltr">{x:,}{unit}</bdi>'
     if s.get("kind", "bar") == "bar":
@@ -285,10 +309,13 @@ def _chart(s: dict) -> str:
         return (1000 - x if rtl else x), 880 - (v[k] - lo) / span * 640
     path = "M" + "L".join("%.0f %.0f" % pos(k) for k in range(n))
     area = f"{path}L{pos(n - 1)[0]:.0f} 1000L{pos(0)[0]:.0f} 1000Z"
+    # an end's label gives way to the highlighted one when the two would touch
+    shown = {hot} | {k for k in (0, n - 1) if abs(k - hot) / n > .13 * max(len(f"{v[k]:,}{unit}"), 3) / 5
+                     or abs(pos(k)[1] - pos(hot)[1]) > 170}
     tags = "".join(f'<div class="tag" style="left:{pos(k)[0] / 10:.1f}%;top:{pos(k)[1] / 10:.1f}%">'
-                   f'<div class="val{" hot" if k == hot else ""}">{val(v[k])}</div></div>' for k in {0, n - 1, hot})
+                   f'<div class="val{" hot" if k == hot else ""}">{val(v[k])}</div></div>' for k in sorted(shown))
     return (f'<div class="lines"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none"><path class="area" d="{area}"/>'
-            f'<path class="path" pathLength="1" d="{path}"/></svg>{tags}</div>')
+            f'<path class="path" d="{path}"/></svg>{tags}</div>')
 
 
 SLOT = '<i class="slot"></i>'
@@ -299,13 +326,15 @@ def _content(s: dict, files: dict) -> str:
     def up(cls, text):
         return f'<div class="up {cls}">{_e(text)}</div>' if text else ""
     if t == "title":
-        return (up("kick", g("kicker")) + f'<h1 class="d" data-fit="210,60,.36">{_split(s["text"], s.get("hi"))}</h1>'
+        return (up("kick", g("kicker")) + f'<h1 class="d" data-fit="210,60,.36">{_split(s["text"], _hi(s))}</h1>'
                 + SLOT + up("sub", g("sub")))
     if t == "words":
-        return f'<h1 class="d" data-fit="180,52,.5">{_split(s["text"], s.get("hi"))}</h1>' + SLOT
+        return f'<h1 class="d" data-fit="180,52,.5">{_split(s["text"], _hi(s))}</h1>' + SLOT
     if t == "number":
-        ghost = f'{s["value"]:,.{s.get("decimals", 0)}f}'  # holds the width, so counting digits never move the unit
-        return (up("kick", g("kicker")) + f'<div class="big d" dir="ltr" data-fit="420,90,.3"><span class="nw">{_e(g("prefix"))}<span class="cnt">'
+        # holds the width, so counting digits never move the unit; a longer start decides the size, then flows in line
+        ghost, start = (f"{s.get(k) or 0:,.{decimals(s)}f}" for k in ("value", "from"))
+        down, ghost = (" down", start) if len(start) > len(ghost) else ("", ghost)
+        return (up("kick", g("kicker")) + f'<div class="big d" dir="ltr" data-fit="420,90,.3"><span class="nw">{_e(g("prefix"))}<span class="cnt{down}">'
                 f'<span class="num"></span><span class="hold">{ghost}</span></span><small>{_e(g("suffix"))}</small></span></div>' + SLOT
                 + (f'<div class="lab2" data-fit="84,40,.16">{_split(g("label"))}</div>' if g("label") else ""))
     if t == "list":
@@ -318,15 +347,15 @@ def _content(s: dict, files: dict) -> str:
         small = min(38, label_size(s["labels"]))
         return head + f'<div class="plot">{_chart(s)}{SLOT}<div class="axis up" style="font-size:calc({small:.0f}*var(--u))">{labels}</div></div>'
     if t == "quote":
-        return SLOT + f'<h1 class="d q" data-fit="128,46,.48">{_split(s["text"], s.get("hi"))}</h1>' + up("sub", g("by"))
+        return SLOT + f'<h1 class="d q" data-fit="128,46,.48">{_split(s["text"], _hi(s))}</h1>' + up("sub", g("by"))
     if t == "compare":
         return "".join(f'<div class="half h{k}"><div class="lab">{_e(s[k]["label"])}</div>'
                        f'<div class="txt d" data-fit="150,44,.2">{_e(s[k]["text"])}</div></div>' for k in "ab") + SLOT
     if t == "image":
         return (f'<div class="pic"><img src="{files[s["src"]]}"></div>' + SLOT
-                + (f'<h2 class="d" data-fit="96,42,.17">{_split(s["text"], s.get("hi"))}</h2>' if g("text") else ""))
+                + (f'<h2 class="d" data-fit="96,42,.17">{_split(s["text"], _hi(s))}</h2>' if g("text") else ""))
     logo = f'<img class="logo" src="{files[s["logo"]]}">' if g("logo") else ""
-    return logo + f'<h1 class="d" data-fit="190,56,.34">{_split(s["text"], s.get("hi"))}</h1>' + SLOT + up("sub", g("sub"))
+    return logo + f'<h1 class="d" data-fit="190,56,.34">{_split(s["text"], _hi(s))}</h1>' + SLOT + up("sub", g("sub"))
 
 
 CSS = """
@@ -352,6 +381,7 @@ CSS = """
 .big{white-space:nowrap}.nw{display:inline-block}.big small{font-size:.42em;margin-inline-start:.08em}
 [dir=rtl] .big{text-align:right;line-height:1}
 .cnt{position:relative;display:inline-block;font-variant-numeric:tabular-nums}.hold{visibility:hidden}.num{position:absolute;right:0;top:0}
+.cnt.flow .hold{display:none}.cnt.flow .num{position:static}
 .lab2{line-height:1.25;text-wrap:balance}
 .list h2,.chart h2{margin-bottom:calc(64*var(--u))}
 .rows{position:relative;padding-inline-start:calc(56*var(--u))}
@@ -364,8 +394,8 @@ CSS = """
 .val{font:400 calc(46*var(--u))/1.3 Fd,Fda;padding-bottom:calc(10*var(--u));white-space:nowrap}
 .chart .slot{width:100%;height:calc(10*var(--u))}
 .axis{display:flex;gap:4%;padding-top:calc(18*var(--u));font-size:calc(38*var(--u))}.axis span{flex:1;min-width:0;text-align:center;overflow-wrap:break-word}
-.lines{flex:1;position:relative;min-height:0}.lines svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.path{fill:none;stroke:var(--a);stroke-width:calc(14*var(--u));stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-dasharray:1}
+.lines~.axis{gap:0}.lines{flex:1;position:relative;min-height:0}.lines svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.path{fill:none;stroke:var(--a);stroke-width:calc(14*var(--u));stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .area{fill:var(--a);opacity:.18}.tag{position:absolute;transform:translate(-50%,-125%)}.tag .hot{font-size:calc(70*var(--u))}
 .quote .slot{width:calc(96*var(--u));height:calc(96*var(--u));margin-bottom:calc(52*var(--u))}.quote .sub{margin-top:calc(44*var(--u))}
 .half{position:absolute;display:flex;flex-direction:column;justify-content:center}
@@ -420,7 +450,7 @@ def film_data(film: dict, look: dict, times: list) -> list:
         def beats(n, share):  # n arrivals spread over the first `share` of the scene
             return [round(first + k * min(.9, (dur * share - first) / max(n, 1)), 3) for k in range(n)]
         if s["type"] == "number":
-            d |= {"value": s["value"], "from": s.get("from", 0), "decimals": s.get("decimals", 0),
+            d |= {"value": s["value"], "from": s.get("from", 0), "decimals": decimals(s),
                   "count": round(min(1.4, dur * .45), 2)}
         elif s["type"] == "list":
             d["times"] = [round(x + .25, 3) for x in beats(len(s["items"]), .62)]
@@ -487,6 +517,10 @@ Promise.all([...["Fd", "Fda", "Fb", "Fba"].map(f => document.fonts.load("40px " 
   buildFilm(tl);
   tl.set({{}}, {{}}, FILM.dur);
   window.__timelines["g"] = tl;
+}}).catch(e => {{  // said on the picture itself, in a colour stills() looks for
+  document.body.innerHTML = '<div style="position:fixed;inset:0;background:{FAILED};color:#000;padding:8%;font:60px sans-serif"></div>';
+  document.body.firstChild.textContent = e.message;
+  throw e;
 }});
 </script></body></html>
 """
@@ -525,12 +559,23 @@ def _page(film: dict, style: dict, size: tuple, times: list, comp: Path, project
     return comp
 
 
+FAILED = "#ff00ff"
+
+
+def _check_page(shot: Path) -> None:
+    """A page that could not be laid out (text that does not fit, an image that does not open) is not a preview."""
+    px = ffmpeg.run_bytes(["-i", shot, "-frames:v", "1", "-vf", "crop=4:4:4:4,format=rgb24", "-f", "rawvideo", "-"])
+    if tuple(px[:3]) == _rgb(FAILED):
+        raise RuntimeError(f"the film cannot be laid out; the reason is written on {shot}")
+
+
 def stills(film: dict, style: dict, size: tuple, times: list, out: Path, project=None) -> list:
     """Two frames of every scene (settled, and mid-way into the next) without rendering the film."""
     from .render import _hf
     comp = _page(film, style, size, times, Path(out), project)
     shots = [round(t, 3) for i, (a, d) in enumerate(times) for t in ((a + d * .85,) if i == len(times) - 1 else (a + d * .85, a + d + TR * .45))]
     _hf(["snapshot", ".", "--at", ",".join(map(str, shots))], comp)
+    _check_page(sorted((comp / "snapshots").glob("frame-00-*.png"))[0])
     return sorted((comp / "snapshots").glob("contact-sheet*.jpg"))
 
 

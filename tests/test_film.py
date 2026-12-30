@@ -121,6 +121,38 @@ def test_chart_labels_that_cannot_stand_side_by_side_are_refused():
     assert any("side by side" in e for e in errs)
 
 
+def test_a_number_keeps_its_own_decimals():
+    assert [F.decimals({"value": v}) for v in (4.7, 5, 5.0, 1250000, 99.25)] == [1, 0, 0, 0, 2]
+    assert F.decimals({"value": 4.7, "decimals": 0}) == 0
+    assert "4.7" in F._content({"type": "number", "value": 4.7, "suffix": "/5"}, {})
+
+
+def test_a_count_down_leaves_room_for_the_longer_number():
+    page = F._content({"type": "number", "value": 5, "from": 10000, "prefix": "$"}, {})
+    assert 'class="cnt down"' in page and "10,000" in page
+    assert "down" not in F._content({"type": "number", "value": 10000, "from": 5}, {})
+
+
+def test_loose_fields_are_accepted_or_named_never_a_crash():
+    one = {"type": "title", "text": "Good coffee", "hi": "coffee"}
+    assert F.validate({"scenes": [one]}) == [] and 'class="w hi"><b>coffee' in _page({"look": "bold", "scenes": [one]})
+    line = {"type": "chart", "kind": "line", "values": [1, 2, 3], "labels": ["a", "b", "c"], "highlight": None}
+    assert F.validate({"scenes": [line]}) == [] and "path" in _page({"scenes": [line]})
+    for bad in ({**one, "hi": 3}, {"type": "list", "title": 2025, "items": ["a"]}, {"type": "number", "value": 1, "decimals": 2.0}):
+        assert F.validate({"scenes": [bad]}), bad
+
+
+def test_labels_of_a_line_never_sit_on_each_other():
+    s = {"kind": "line", "labels": ["a", "b", "c", "d"], "unit": " SAR", "highlight": 2}
+    assert F._chart({**s, "values": [4000, 7000, 11500, 12100]}).count('class="tag"') == 2
+    assert F._chart({**s, "values": [4000, 7000, 11500, 5000]}).count('class="tag"') == 3
+
+
+def test_a_beat_never_squeezes_the_next_scene():
+    film = {"scenes": [{"type": "title", "text": "x", "dur": d} for d in (2, 1.2, 2)]}
+    assert all(d >= 1.19 for _, d in F.timing(film, [2.4]))
+
+
 @pytest.mark.slow
 def test_a_film_renders_in_its_own_colours_and_never_stands_still(tmp_path):
     from editor import analyze, color
@@ -133,3 +165,10 @@ def test_a_film_renders_in_its_own_colours_and_never_stands_still(tmp_path):
     px = np.median(np.frombuffer(raw, np.uint8).reshape(960, 540, 3)[600:640, 200:300].reshape(-1, 3), axis=0)
     assert np.abs(px - np.array(F._rgb(F.LOOKS["clean"]["grounds"][1][0]))).max() <= 2
     assert not analyze.frozen_ranges(out, 0.001, 0.5, 4.0)
+
+
+@pytest.mark.slow
+def test_a_preview_of_text_that_cannot_fit_says_so(tmp_path):
+    film = {"scenes": [{"type": "title", "text": "Donaudampfschifffahrtsgesellschaftskapitaenswitwenrente" * 2}]}
+    with pytest.raises(RuntimeError, match="cannot be laid out"):
+        F.stills(film, DEFAULT, (1080, 1920), F.timing(film), tmp_path)
