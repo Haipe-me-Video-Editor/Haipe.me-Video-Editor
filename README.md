@@ -30,6 +30,8 @@ and checks its own work.
 - **Animated films:** a short explainer or story where every frame is drawn in code and the sound is made in
   code, from a topic and a few style references. The agent researches the facts, writes a style bible and a shot
   list, draws each shot, checks snapshots against the bible and renders a checked MP4.
+- **Motion films:** videos with no speaker, in Arabic and English: full-screen titles, numbers, lists, charts, quotes and
+  before/after scenes that flow into each other on the beat of the music, in five looks or your brand's colours.
 - **Review:** a scored self-review, frame checks around every cut, a check that your footage kept its colour and that
   no card sits under the app's buttons, and a critic pass before delivery.
 - **Extras:** several reels from one long video (Clip Factory), no-cut subtitle copies, research-first scripts,

@@ -59,7 +59,13 @@ def cmd_new(a):
 
 def cmd_motion(a):
     """A project with no speaker: announcements, news cards, promos. The base is a brand background clip (looped
-    or trimmed to --dur) or a solid colour; graphics, overlays, B-roll, music and sound go on it as usual."""
+    or trimmed to --dur) or a solid colour; graphics, overlays, B-roll, music and sound go on it as usual. With
+    --scenes the base is a motion film (editor/graphics/film.py)."""
+    if a.scenes:
+        return _film(a)
+    if not a.dur:
+        raise SystemExit("motion needs --scenes <film.json>, or --dur for an empty base")
+    a.format = a.format or "9:16"
     proj = Path(a.project)
     (proj / "raw").mkdir(parents=True, exist_ok=True)
     (proj / "work").mkdir(exist_ok=True)
@@ -80,6 +86,60 @@ def cmd_motion(a):
     plan["notes"].append("Motion project: no speaker. Base: " + (Path(a.bg).name if a.bg else a.color) + ".")
     editjson.save(proj / "edit.json", plan)
     print(f"{proj / 'edit.json'}: {info['duration']:.2f}s base; add graphics, overlays, sfx and music, then render")
+
+
+def _film(a):
+    """The scenes of a film.json as the project's base, with its sounds, and its cuts on the beats of --music. Run it
+    again after changing the film: the music, graphics and other edits in edit.json are kept."""
+    from . import musicsrc
+    from .graphics import film as motion
+    from .style import load_style
+    proj = Path(a.project)
+    film = json.loads(Path(a.scenes).read_text(encoding="utf-8"))
+    if a.look and isinstance(film, dict):
+        film["look"] = a.look
+    errs = motion.validate(film, proj)
+    if errs:
+        raise SystemExit("film:\n  " + "\n  ".join(errs))
+    old = editjson.load(proj / "edit.json") if (proj / "edit.json").exists() else {}
+    fmt, name = a.format or old.get("format", "9:16"), a.style or old.get("style", "default")
+    style, size, start = load_style(name), FORMATS[fmt], (old.get("music") or {}).get("start", 0.0)
+    track = a.music or (old.get("music") or {}).get("src")
+    beats = []
+    if track:
+        from .music import analyze_track
+        src = Path(track) if Path(track).is_absolute() or Path(track).exists() else proj / track
+        beats = [round(b - start, 3) for b in analyze_track(src)["beats"] if b > start]
+    times = motion.timing(film, beats)
+    work = proj / "work"
+    (proj / "raw").mkdir(parents=True, exist_ok=True)
+    work.mkdir(exist_ok=True)
+    for i, (s, (at, dur)) in enumerate(zip(film["scenes"], times)):
+        print(f"{at:6.2f}s  {dur:4.1f}s  scene {i} {s['type']}")
+    if a.stills:
+        try:
+            sheets = motion.stills(film, style, size, times, work / "stills", proj)
+        except RuntimeError as e:
+            raise SystemExit(f"film: {e}")
+        print("look at: " + ", ".join(str(p) for p in sheets))
+        return
+    base = motion.render_film(film, style, size, times, proj / "raw" / "base.mp4", work, proj)
+    info = ffmpeg.probe(base)
+    (proj / "project.json").write_text(json.dumps(
+        {"source": "raw/base.mp4", "proxy": "raw/base.mp4", "brief": a.brief, "probe": info, "motion": True}, indent=2))
+    _save_tr(proj, {"language": None, "engine": None, "notes": [], "words": None, "error": None})
+    (proj / "faces.json").write_text(json.dumps({"source": list(size), "samples": []}))
+    plan = {**editjson.new_plan([], fmt=fmt), **old}
+    plan.update(format=fmt, style=name, retouch=0, captions={**plan["captions"], "enabled": False},
+                segments=[{"src": "raw/base.mp4", "in": 0.0, "out": round(info["duration"], 3), "mute": True}])
+    plan["sfx"] = [x for x in plan["sfx"] if not x.get("film")] + [
+        {**x, "film": True} for x in motion.sounds(motion.film_data(film, motion.look_for(film, style), times),
+                                                   motion.look_for(film, style))]
+    if a.music:
+        plan["music"] = {**plan["music"], "src": str(src.resolve()), "credit": musicsrc.credit_for(src), "lufs": -18}
+    editjson.save(proj / "edit.json", plan)
+    print(f"{proj / 'edit.json'}: {info['duration']:.2f}s film" + ("" if track else "; it has no music yet: "
+          "run again with --music <track> to put the scene changes on its beats") + "; next: render, then review")
 
 
 def cmd_analyze(a):
@@ -522,10 +582,15 @@ def main(argv: list | None = None) -> None:
     p = add("new", cmd_new, "project", "source")
     p.add_argument("--brief", default="")
     p = add("motion", cmd_motion, "project")
-    p.add_argument("--dur", type=float, required=True, help="length in seconds")
+    p.add_argument("--scenes", help="film.json: full-frame scenes that flow into each other (see the skill)")
+    p.add_argument("--look", choices=["clean", "bold", "elegant", "playful", "finance"], help="overrides the film's own")
+    p.add_argument("--style", help="a brand's style: the film takes its colours and fonts")
+    p.add_argument("--music", help="a track for the film; scene changes land on its beats")
+    p.add_argument("--stills", action="store_true", help="with --scenes: a quick contact sheet instead of the film")
+    p.add_argument("--dur", type=float, help="without --scenes: length of the empty base, in seconds")
     p.add_argument("--bg", help="background clip, looped or trimmed to --dur (default: a solid colour)")
     p.add_argument("--color", default="#101114", help="solid background colour when there is no --bg")
-    p.add_argument("--format", default="9:16", choices=sorted(FORMATS))
+    p.add_argument("--format", choices=sorted(FORMATS))
     p.add_argument("--brief", default="")
     p = add("run", cmd_run, "project", "source")
     p.add_argument("--brief", default="")
