@@ -10,7 +10,7 @@ Footage, music, models and keys are never in the repo; setup downloads the free 
 - About 25 GB free disk (speech, voice and retouch models), 16 GB RAM. A CPU is enough; it's just slower.
 - An AI coding agent: Claude Code, Codex or any other. Ask it to install this repo and it sets up the rest (git,
   Python 3.11 to 3.13, Node.js 20+, ffmpeg with libass) by itself.
-- Nothing to sign up for: no accounts, tokens or keys, and nothing ever asks for one. Transcripts in Arabic and
+- Nothing to sign up for to edit: no accounts, tokens or keys (only making new music uses a free account). Transcripts in Arabic and
   English and free stock footage (Mixkit, Internet Archive, Wikimedia Commons) all work as they are.
 
 Where it runs: Claude Code or Codex, on your own computer (nothing else needed) or in the cloud. In the cloud, the
