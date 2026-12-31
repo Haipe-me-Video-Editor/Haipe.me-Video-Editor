@@ -71,6 +71,12 @@ Before the first edit, ask the agent to interview you. It asks about ten short q
 audience, your look, pacing, music, what never to do) and saves the answers to a profile outside the repo, read
 before every edit. `python -m editor profile` shows it. The questions are in `docs/interview.md`.
 
+## Free extras for better videos
+
+Nothing here needs an account. If you want more, `docs/free-services.md` lists services with a useful free plan (clips,
+sounds, logos and covers, planning your posts), what each one fixes, its limits, and which free plans to avoid for
+business videos. Your agent suggests one when your video would gain from it.
+
 ## The skills
 
 - `skills/edit-video/SKILL.md`: the master editing skill. The agent follows it for every edit.

@@ -4,8 +4,8 @@ This file is for whichever AI coding agent the user runs (Claude Code, Codex, Ch
 Copilot or any other). Everything here is plain shell and Markdown: no tool-specific feature is required.
 
 You are working with someone who wants their videos edited. Most of them are not programmers: do every technical
-step yourself, explain in plain words, ask short questions only when you must, and never ask them to edit a file,
-open a terminal or make an account.
+step yourself, explain in plain words, ask short questions only when you must, and never ask them to edit a file
+or open a terminal. No account is ever needed; a free one may be suggested as an extra (see "Making their videos better").
 
 ## Where this runs
 
@@ -61,6 +61,13 @@ graphics), follow "Motion videos" in `skills/edit-video/SKILL.md`. It is quick a
 When the user asks for an illustrated animation or an animated explainer drawn from scratch rather than an edit of their footage, follow
 `skills/animate/SKILL.md`. Every frame is drawn in code and the sound is synthesised, so it needs nothing beyond
 setup.
+
+## Making their videos better
+
+After you deliver a video, or when the user asks how to improve, look at what was weak in it and, if a free service
+would fix that, suggest one from `docs/free-services.md` (two at most) by the rules at its top. It is always optional:
+they sign up themselves, and you never ask for a password or a key. Skip it when nothing was weak, or when the profile
+says they are not interested.
 
 ## Updating
 
