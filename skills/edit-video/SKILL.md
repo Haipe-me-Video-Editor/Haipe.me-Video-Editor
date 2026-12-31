@@ -13,8 +13,8 @@ It cannot fill translations, so for `ar`, `en` or `bilingual` captions use the s
 
 ## House rules
 
-- **Free tools only.** No subscriptions or paid services. Free-licence assets are fine. Nothing here needs an
-  account, a sign-in or a key, and none is ever asked for.
+- **Free tools only.** No subscriptions or paid services. Free-licence assets are fine. Editing needs no
+  account, sign-in or key. The one extra that uses a free account is making new music, and only when the user asks.
 - **Real footage only.** Graphics are made in code. AI *analysis* models (cut-outs, tracking, upscaling, slow motion)
   are fine: they process real footage. No AI-generated video, AI voices or AI stills.
 - **Footage colour never changes**, on any edit, under any condition. See "Colour never
@@ -257,6 +257,7 @@ no-derivatives and share-alike tracks are refused. Each file is recorded in `<di
 <dir>` picks from the folder and carries a CC BY track's credit line to `out/credits.txt`: paste it into the post's
 caption. Prefer Mixkit and CC0 for ads and posts where a caption credit is awkward. Pick by mood, not by name: check
 the tempo and energy, start on a bar (`music.start`), and cut on the beat. A library that is down is skipped.
+When the user asks for new, original music, follow `skills/make-music/SKILL.md`.
 
 ## Free stock footage
 

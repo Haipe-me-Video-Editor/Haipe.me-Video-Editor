@@ -643,6 +643,11 @@ def main(argv: list | None = None) -> None:
     p.add_argument("--sources", nargs="+", default=list(musicsrc.SOURCES), choices=musicsrc.SOURCES)
     p.add_argument("--n", type=int, default=3, help="candidates per library")
     p.add_argument("--min-dur", type=float, default=0, help="skip tracks shorter than this (seconds)")
+    from . import musicprep
+    p = add("music-prep", musicprep.cmd, "src", "out")
+    p.add_argument("--intro", type=float, default=0, help="seconds of quiet intro before the beat drops")
+    p.add_argument("--length", type=float, help="length of the whole track in seconds, the intro included")
+    p.add_argument("--title")
     add("fx-list", cmd_fx_list)
     p = add("fx-apply", cmd_fx_apply, "video", "fx", "out")
     p.add_argument("--style", default="default")

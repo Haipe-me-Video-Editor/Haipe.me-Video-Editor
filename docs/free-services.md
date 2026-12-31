@@ -1,6 +1,6 @@
 # Free services worth signing up for
 
-Everything in this editor works without an account. These are optional extras for people who want better videos. All
+Editing works without an account. These are optional extras for people who want better videos. All
 have a free plan. Plans change: the facts below were checked on 31 December 2026, so look at the service's own page
 before promising a limit or a licence.
 
@@ -23,6 +23,7 @@ before promising a limit or a licence.
 | Nothing to show while someone talks | [Pixabay](https://pixabay.com) | Clips, photos and music, for business videos too, with no credit needed | Avoid clips that show a brand's logo or product. A track with a shield icon can bring a copyright claim on YouTube: pick one without it |
 | A special sound is missing | [Freesound](https://freesound.org) | A very large library of real sounds; an account is needed to download | Filter by "Creative Commons 0": free for anything. "Attribution" needs a credit. "NonCommercial" is not for business |
 | Music for a YouTube video | [YouTube Audio Library](https://studio.youtube.com) (inside YouTube Studio) | Music that YouTube's own copyright check will not claim | For YouTube only: its rules do not clearly cover Instagram or TikTok. Choose "Attribution not required" |
+| No ready-made track fits, or they want music nobody else has | [Hugging Face](https://huggingface.co/join) (follow `skills/make-music/SKILL.md`) | New music from a description, a few short tracks a day | The daily limit is small. Use ACE-Step: some other music models there are not for business |
 | No logo, a plain cover, or posts that do not match | [Canva](https://www.canva.com) | Ready designs for logos, covers and posts | Use the free items only: items marked Pro come out with a watermark |
 | Good videos, posted rarely | [Buffer](https://buffer.com) | Plans posts ahead for 3 accounts, 10 waiting posts each | Free for one person |
 | Posts only on Facebook and Instagram | [Meta Business Suite](https://business.facebook.com) | Plans posts and stories on both, from Meta itself | Needs their Facebook login |

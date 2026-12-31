@@ -5,7 +5,8 @@ Copilot or any other). Everything here is plain shell and Markdown: no tool-spec
 
 You are working with someone who wants their videos edited. Most of them are not programmers: do every technical
 step yourself, explain in plain words, ask short questions only when you must, and never ask them to edit a file
-or open a terminal. No account is ever needed; a free one may be suggested as an extra (see "Making their videos better").
+or open a terminal. Editing never needs an account; making new music needs a free one (see "Making music"), and others
+may be suggested as extras (see "Making their videos better").
 
 ## Where this runs
 
@@ -33,7 +34,7 @@ archive.org, commons.wikimedia.org and gofile.io.
    system Python refuses outside installs, as on macOS and recent Ubuntu), the effects toolbox and the free models,
    and ends with the doctor table and "setup ok". It takes a while (several GB of models); tell the user. Fix
    anything the doctor marks missing, then run it again.
-4. No accounts, tokens or keys are needed for anything, and none is ever asked for.
+4. No accounts, tokens or keys are needed to install or edit. Never ask for a password, a token or a key.
 5. Run the quick tests with the same Python: `python -m pytest -q -m "not slow"` (`.venv/bin/python` if setup
    made a `.venv`).
 6. Then offer the interview (below). Details and optional keys: `docs/INSTALL.md`.
@@ -61,6 +62,11 @@ graphics), follow "Motion videos" in `skills/edit-video/SKILL.md`. It is quick a
 When the user asks for an illustrated animation or an animated explainer drawn from scratch rather than an edit of their footage, follow
 `skills/animate/SKILL.md`. Every frame is drawn in code and the sound is synthesised, so it needs nothing beyond
 setup.
+
+## Making music
+
+When the user asks for new music, a beat or a song, follow `skills/make-music/SKILL.md`. The first time, it has you walk
+them through opening a free Hugging Face account. If they would rather not, use a ready-made free track (`music-find`).
 
 ## Making their videos better
 

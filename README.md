@@ -42,15 +42,16 @@ and checks its own work.
 ## Free tools only
 
 ffmpeg, Chromium, faster-whisper / WhisperX, open models for cut-outs, tracking, slow motion and upscaling, and
-free-licence music and stock. No subscriptions, no paid APIs, no accounts or keys, no AI voices and no AI-generated
-video: AI models only analyse your real footage.
+free-licence music and stock. No subscriptions, no paid APIs, no accounts or keys to edit, no AI voices and no
+AI-generated video: AI models only analyse your real footage. The one exception is music, made with AI only when you
+ask for it.
 
 ## Install
 
 New here? Read `GUIDE.pdf`: seven short pages, in English and Arabic, from install to your first finished video.
 In short: open your AI coding agent (Claude Code, Codex or any other), paste this repo's link and ask it to install
 it, ask it to interview you, then give it a video (a file on your computer, or a Google Drive or Dropbox link shared
-with "anyone with the link"). No accounts or keys are needed. AI agents: read `AGENTS.md` first.
+with "anyone with the link"). No accounts or keys are needed to edit. AI agents: read `AGENTS.md` first.
 
 
 You need macOS or Linux (on Windows use WSL2), Python 3.11 to 3.13, Node.js 20+, ffmpeg with libass, git and an AI
@@ -73,9 +74,11 @@ before every edit. `python -m editor profile` shows it. The questions are in `do
 
 ## Free extras for better videos
 
-Nothing here needs an account. If you want more, `docs/free-services.md` lists services with a useful free plan (clips,
-sounds, logos and covers, planning your posts), what each one fixes, its limits, and which free plans to avoid for
-business videos. Your agent suggests one when your video would gain from it.
+Editing needs no account. Making brand-new music does need a free Hugging Face account: your agent walks you through
+opening one the first time you ask, and picks a ready-made free track if you would rather not. If you want more,
+`docs/free-services.md` lists services with a useful free plan (clips, sounds, logos and covers, planning your posts),
+what each one fixes, its limits, and which free plans to avoid for business videos. Your agent suggests one when your
+video would gain from it.
 
 ## The skills
 
@@ -86,6 +89,8 @@ business videos. Your agent suggests one when your video would gain from it.
   (example: `skills/animate/examples/onetake/`).
 - `skills/hyperframes-core`, `skills/hyperframes-animation`, `skills/talking-head-recut`: vendored HyperFrames
   skills for custom motion graphics (Apache-2.0, see `NOTICE`).
+- `skills/make-music/SKILL.md`: original music from a plain description, made with a free AI music app, then trimmed,
+  levelled and placed in the edit (`music-prep`).
 - Presets in `docs/presets/`: finance and markets, event recaps, research-first scripting.
 
 ## Brand packs
