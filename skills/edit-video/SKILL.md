@@ -87,6 +87,8 @@ It cannot fill translations, so for `ar`, `en` or `bilingual` captions use the s
     path instead, and upload only when the user or the profile's "Delivery" asks for a link (anyone with a Gofile
     link can open it: say so the first time). Deliver `out/final.mp4`, mention `out/final-nomusic.mp4`, and paste
     `out/notes.txt`.
+    If something in the video was weak and a free service would fix it next time, suggest one from
+    `docs/free-services.md` (optional, by the rules at its top).
 11. **Cover.** For anything to be published, make the cover too (see "Covers and thumbnails"): run `cover` on the
     raw clip, view `preview.jpg` once, fix every problem it prints, and deliver the covers beside the video.
 

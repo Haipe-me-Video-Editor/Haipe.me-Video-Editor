@@ -53,6 +53,7 @@ user's own words where you can:
 - Never:
 - Delivery:
 - Quality vs speed:
+- Free services (uses / not interested):
 
 ## Notes from edits
 (Add a line here whenever the user corrects an edit: what they asked for, so it is never repeated.)
@@ -60,6 +61,9 @@ user's own words where you can:
 
 Then read it back to the user in a few lines and ask if anything is wrong. Fix it, save, and say they can change
 it any time by asking.
+
+Last, if their answers show a gap a free service would fill (no logo, nothing to show while they talk, posting rarely),
+suggest one from `docs/free-services.md`, by the rules at its top. It is optional: "no thanks" goes in the profile.
 
 ## Using it
 
