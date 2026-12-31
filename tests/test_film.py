@@ -153,6 +153,79 @@ def test_a_beat_never_squeezes_the_next_scene():
     assert all(d >= 1.19 for _, d in F.timing(film, [2.4]))
 
 
+def _clip(path, dur=3, size="320x240", color="red"):
+    ffmpeg.run(["-f", "lavfi", "-i", f"color={color}:s={size}:r=25:d={dur}", "-pix_fmt", "yuv420p", path])
+    return str(path)
+
+
+def test_footage_fills_the_frame_and_words_stand_on_their_own_colour(tmp_path):
+    clip = _clip(tmp_path / "a.mp4", 6)
+    film = {"scenes": [{"type": "title", "text": "Fresh bread", "bg": clip}, {"type": "list", "items": ["One"], "bg": clip},
+                       {"type": "compare", "a": {"label": "Before", "text": "x", "src": clip}, "b": {"label": "After", "text": "y"}},
+                       {"type": "image", "src": clip}, {"type": "shot", "bg": clip}]}
+    assert F.validate(film) == []
+    F._page(film, DEFAULT, (1080, 1920), F.timing(film), tmp_path / "p", None)
+    page = (tmp_path / "p" / "index.html").read_text()
+    assert page.count("<video ") == 5 and page.count('class="card"') == 1
+    assert len(set(re.findall(r'data-track-index="(\d+)"', page))) == 5  # they overlap while one scene takes over
+    assert re.search(r'style="[^"]+" class="half hb"', page) and re.search(r'style="[^"]+" class="half ha over"', page)
+    for f in (tmp_path / "p").glob("clip-*.mp4"):
+        info = ffmpeg.probe(f)
+        assert abs(info["fps"] - 30) < .01 and info["space"] == "bt709"
+
+
+def test_a_short_clip_runs_again_and_a_late_start_moves_back(tmp_path):
+    clip = _clip(tmp_path / "a.mp4", 3)
+    for k, (start, dur) in enumerate(((2.5, 2), (0, 5), (2.9, 9))):
+        film = {"scenes": [{"type": "shot", "bg": clip, "in": start, "dur": dur}]}
+        F._page(film, DEFAULT, (540, 960), F.timing(film), tmp_path / str(k), None)
+        assert ffmpeg.probe(next((tmp_path / str(k)).glob("clip-*")))["duration"] >= dur, (start, dur)
+    tiny = {"scenes": [{"type": "shot", "bg": _clip(tmp_path / "b.mp4", 1), "dur": 2}]}
+    with pytest.raises(F.FilmError, match="longer clip"):
+        F._page(tiny, DEFAULT, (540, 960), F.timing(tiny), tmp_path / "t", None)
+
+
+def test_odd_clips_keep_their_shape(tmp_path):
+    """Non-square pixels are squared; an odd-sized BT.601 or HDR clip and one with no stored length are read."""
+    wide = tmp_path / "w.mp4"  # stored 720x576, shown 1024x576: a white field on black, 288 px wide and high as shown
+    ffmpeg.run(["-f", "lavfi", "-i", "color=black:s=720x576:r=25:d=2,drawbox=x=259:y=144:w=202:h=288:color=white:t=fill,setsar=64/45", wide])
+    out = F._clip(wide, {}, 1.5, (1024, 576), tmp_path, "x")
+    px = np.frombuffer(ffmpeg.run_bytes(["-i", tmp_path / out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"]), np.uint8).reshape(576, 1024)
+    assert abs((px[288] > 128).sum() - (px[:, 512] > 128).sum()) <= 6
+    for k, tags in enumerate((["-colorspace", "smpte170m"], ["-colorspace", "bt2020nc", "-color_trc", "arib-std-b67", "-color_primaries", "bt2020"])):
+        odd = tmp_path / f"o{k}.mkv"
+        ffmpeg.run(["-f", "lavfi", "-i", "testsrc=s=641x363:r=25:d=2", "-c:v", "libx264", "-pix_fmt", "yuv444p", *tags, odd])
+        assert (tmp_path / F._clip(odd, {}, 1.5, (540, 960), tmp_path, "x")).is_file()
+    live = tmp_path / "live.webm"
+    ffmpeg.run(["-f", "lavfi", "-i", "testsrc=s=320x240:r=25:d=3", "-c:v", "libvpx", "-live", "1", live])
+    assert abs(F._length(live) - 3) < .2
+
+
+def test_a_scene_shortens_to_a_clip_it_can_still_be_read_over(tmp_path):
+    clip = _clip(tmp_path / "a.mp4", 3.6)
+    film = F.fit_clips({"scenes": [{"type": "title", "text": "Fresh bread every day", "bg": clip},
+                                   {"type": "title", "text": "x", "bg": clip, "dur": 3},
+                                   {"type": "words", "text": "one two three four five six seven eight nine ten eleven", "bg": clip}]})
+    assert film["scenes"][0]["dur"] < 2.5 and film["scenes"][1]["dur"] == 3 and "dur" not in film["scenes"][2]
+
+
+def test_what_an_earlier_version_used_leaves_the_page(tmp_path):
+    film = {"scenes": [{"type": "shot", "bg": _clip(tmp_path / "a.mp4"), "dur": 2}]}
+    F._page(film, DEFAULT, (540, 960), F.timing(film), tmp_path / "p", None)
+    film["scenes"][0]["in"] = 0.5
+    F._page(film, DEFAULT, (540, 960), F.timing(film), tmp_path / "p", None)
+    assert len(list((tmp_path / "p").glob("clip-*"))) == 1
+
+
+def test_wrong_footage_is_named(tmp_path):
+    (tmp_path / "a.heic").write_bytes(b"x")
+    for s in ({"bg": str(tmp_path / "none.mp4")}, {"bg": str(tmp_path / "a.heic")}, {"bg": 3}, {}):
+        assert F.validate({"scenes": [{"type": "shot", **s}]}), s
+    ok = _clip(tmp_path / "a.mp4")
+    for s in ({"in": -1}, {"focus": [2, 0]}, {"focus": .5}, {"pos": "left"}):
+        assert F.validate({"scenes": [{"type": "shot", "bg": ok, **s}]}), s
+
+
 @pytest.mark.slow
 def test_a_film_renders_in_its_own_colours_and_never_stands_still(tmp_path):
     from editor import analyze, color
@@ -165,6 +238,22 @@ def test_a_film_renders_in_its_own_colours_and_never_stands_still(tmp_path):
     px = np.median(np.frombuffer(raw, np.uint8).reshape(960, 540, 3)[600:640, 200:300].reshape(-1, 3), axis=0)
     assert np.abs(px - np.array(F._rgb(F.LOOKS["clean"]["grounds"][1][0]))).max() <= 2
     assert not analyze.frozen_ranges(out, 0.001, 0.5, 4.0)
+
+
+@pytest.mark.slow
+def test_footage_keeps_its_colour_and_its_timing(tmp_path):
+    """A clip that changes colour every half second: the film shows each at its moment, within 2 levels of 255."""
+    from editor import color
+    parts = ["#C8553D", "#3D6B8C", "#8A9A5B", "#D9B08C", "#704C5E", "#4A4A48"]
+    ffmpeg.run([*sum((["-f", "lavfi", "-i", f"color={c}:s=320x568:r=30:d=0.5"] for c in parts), []), "-filter_complex",
+                "".join(f"[{i}:v]" for i in range(6)) + f"concat=n=6,{color.RGB_TO_FILE}", "-crf", "6", *color.TAGS, tmp_path / "c.mp4"])
+    film = {"scenes": [{"type": "shot", "bg": str(tmp_path / "c.mp4"), "dur": 2.4}]}
+    out = F.render_film(film, DEFAULT, (320, 568), F.timing(film), tmp_path / "f.mp4", tmp_path)
+    raw = ffmpeg.run_bytes(["-i", out, "-vf", f"{color.RGB_IN},format=rgb24", "-f", "rawvideo", "-"])
+    px = np.frombuffer(raw, np.uint8).reshape(-1, 568, 320, 3)[:, 100:200, 100:200].reshape(-1, 10000, 3).mean(1)
+    for k in range(4):
+        for frame in (k * 15 + 1, k * 15 + 13):
+            assert np.abs(px[frame] - np.array(F._rgb(parts[k]))).max() <= 2, (k, frame, px[frame])
 
 
 @pytest.mark.slow

@@ -1,5 +1,7 @@
 """Paths to external tools and project-wide constants. Override tool paths with env vars."""
+import hashlib
 import os
+import shlex
 import shutil
 from pathlib import Path
 
@@ -81,11 +83,36 @@ HEADLESS_SHELL = os.environ.get(
     "EDITOR_HEADLESS_SHELL", "/opt/pw-browsers/chromium_headless_shell-1194/chrome-linux/headless_shell")
 
 
+def _exact_ffmpeg() -> str:
+    """ffmpeg for HyperFrames, with exact rounding when it reads a clip's frames: its own command leaves swscale's
+    rough default on, which took 2 to 3 levels of 255 off the greens of any footage in a composition."""
+    text = f"""#!/bin/sh
+for last do :; done
+case "$last" in *frame_%*)
+  n=$#
+  for a do
+    shift; n=$((n - 1))
+    [ $n -eq 0 ] && set -- "$@" -sws_flags bicubic+accurate_rnd+full_chroma_int
+    set -- "$@" "$a"
+  done;;
+esac
+exec {shlex.quote(ffmpeg_bin())} "$@"
+"""
+    shim = CACHE_DIR / f"ffmpeg-exact-{hashlib.sha1(text.encode()).hexdigest()[:10]}"
+    if not shim.exists():
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        part = shim.with_name(f"{shim.name}.{os.getpid()}")
+        part.write_text(text)
+        part.chmod(0o755)
+        part.replace(shim)
+    return str(shim)
+
+
 def hf_env() -> dict:
     """Environment for HyperFrames: local render only, no telemetry, local tools."""
     env = dict(os.environ)
     env.update(HYPERFRAMES_NO_TELEMETRY="1", DO_NOT_TRACK="1", HYPERFRAMES_NO_UPDATE_CHECK="1",
-               HYPERFRAMES_SKIP_SKILLS="1", HYPERFRAMES_FFMPEG_PATH=ffmpeg_bin(), HYPERFRAMES_FFPROBE_PATH=ffprobe_bin())
+               HYPERFRAMES_SKIP_SKILLS="1", HYPERFRAMES_FFMPEG_PATH=_exact_ffmpeg(), HYPERFRAMES_FFPROBE_PATH=ffprobe_bin())
     if Path(HEADLESS_SHELL).exists():
         env["PRODUCER_HEADLESS_SHELL_PATH"] = HEADLESS_SHELL
     env.pop("HYPERFRAMES_API_KEY", None)
