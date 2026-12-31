@@ -167,8 +167,21 @@ opens or wipes over the last, and one accent shape travels through all of them.
 1. Write `film.json`: `{"look": "clean", "scenes": [...]}`. Scenes: `title` {text, kicker?, sub?}, `words` {text} (lands
    word by word), `number` {value, prefix?, suffix?, label, from?, decimals?}, `list` {title?, items (1-6)}, `chart`
    {title?, values, labels, kind: bar|line, unit?, highlight?}, `quote` {text, by?}, `compare` {a: {label, text}, b:
-   {label, text}}, `image` {src, text?} (a real screenshot or photo), `end` {text, sub?, logo?}. `hi` marks words in the
+   {label, text}}, `image` {src, text?} (a real screenshot, photo or clip in a frame), `shot` {bg, text?} (footage alone),
+   `end` {text, sub?, logo?}. `hi` marks words in the
    accent. Optional on any scene: `dur`, `transition` (push slide iris wipe zoom cut), `ground` (0, 1, 2: which colours).
+   **Use the user's own footage whenever there is any.** `bg` puts a clip or photo behind any scene, full frame; `compare`
+   takes a `src` in `a` and in `b`. With it: `in` (second the clip starts), `focus` [x, y] 0-1 (the point kept when a wide
+   clip is cropped tall: check faces in the stills), `pos` (top, center, bottom: where the words stand; keep them off the
+   subject). The footage is never tinted or darkened: words stand on solid bars in the look's colours. A clip shorter
+   than its scene dissolves back into its own start, so put long clips or photos behind lists. Mix: footage behind about half the scenes or more, plain colour for the rest. No footage: ask for
+   photos or clips once, then free stock (credit its authors), then plain scenes.
+
+   **Recipes.** For the common jobs write the user's details in a JSON file and let the recipe build film.json:
+   `python -m editor recipe` lists them (offer, hours, review, event, property, launch, tips, hiring) with the details each
+   needs and can take; `python -m editor recipe offer <project>/details.json` writes `<project>/film.json`. `clips` is a list
+   of the user's photos and clips, used once each in order. Ask only for details that are needed and missing; the recipe
+   adds no claim of its own, and neither do you. Read the film.json it wrote, improve it for this user, then go on.
 2. Pick one look for the whole film from the subject and the creator profile: `clean` (tips, products), `bold` (launches,
    sport, news), `elegant` (hospitality, beauty, property), `playful` (family, food, events), `finance` (data, business).
    `--style <brand>` puts it in the brand's own colours and fonts.

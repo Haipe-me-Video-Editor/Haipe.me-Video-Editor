@@ -101,6 +101,7 @@ def _film(a):
     errs = motion.validate(film, proj)
     if errs:
         raise SystemExit("film:\n  " + "\n  ".join(errs))
+    film = motion.fit_clips(film, proj)
     old = editjson.load(proj / "edit.json") if (proj / "edit.json").exists() else {}
     fmt, name = a.format or old.get("format", "9:16"), a.style or old.get("style", "default")
     style, size, start = load_style(name), FORMATS[fmt], (old.get("music") or {}).get("start", 0.0)
@@ -119,11 +120,14 @@ def _film(a):
     if a.stills:
         try:
             sheets = motion.stills(film, style, size, times, work / "stills", proj)
-        except RuntimeError as e:
+        except motion.FilmError as e:
             raise SystemExit(f"film: {e}")
         print("look at: " + ", ".join(str(p) for p in sheets))
         return
-    base = motion.render_film(film, style, size, times, proj / "raw" / "base.mp4", work, proj)
+    try:
+        base = motion.render_film(film, style, size, times, proj / "raw" / "base.mp4", work, proj)
+    except motion.FilmError as e:
+        raise SystemExit(f"film: {e}")
     info = ffmpeg.probe(base)
     (proj / "project.json").write_text(json.dumps(
         {"source": "raw/base.mp4", "proxy": "raw/base.mp4", "brief": a.brief, "probe": info, "motion": True}, indent=2))
@@ -592,6 +596,11 @@ def main(argv: list | None = None) -> None:
     p.add_argument("--color", default="#101114", help="solid background colour when there is no --bg")
     p.add_argument("--format", choices=sorted(FORMATS))
     p.add_argument("--brief", default="")
+    from .graphics import recipes
+    p = add("recipe", recipes.cmd)
+    p.add_argument("name", nargs="?", help="offer, hours, review ...; leave it out to list them with their details")
+    p.add_argument("details", nargs="?", help="a JSON file with the details, clips and photos included")
+    p.add_argument("--out", help="where to write film.json (default: beside the details)")
     p = add("run", cmd_run, "project", "source")
     p.add_argument("--brief", default="")
     p.add_argument("--style", default="default")

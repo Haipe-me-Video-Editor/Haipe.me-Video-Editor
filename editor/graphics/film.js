@@ -104,6 +104,17 @@ function buildFilm(tl) {
     const leave = next ? next.at : FILM.dur;
     if (leave - here > 0.1) tl.to(thread, {...at(i, (leave - t0) / life), duration: leave - here - (i ? 0 : 0.05), ease: "none"}, here + (i ? 0 : 0.05));
 
+    // ---- footage: a photo drifts in slowly (a clip moves by itself), and the words get solid bars or a card to stand on
+    q(id + " .foot img").forEach(m => tl.fromTo(m, {scale: 1.01}, {scale: 1.1, duration: life, ease: "none"}, t0));
+    if (s.classList.contains("over")) {
+      const shut = d.rtl ? "inset(0% 0% 0% 100%)" : "inset(0% 100% 0% 0%)", open = {clipPath: "inset(0% 0% 0% 0%)", duration: 0.35, ease: "power3.out"};
+      q(id + " .bare .w").forEach((w, k, all) => {
+        const when = d.type === "words" ? t0 + d.times[k] : t0 + (i ? T * 0.55 : 0.08) + k * Math.min(0.09, 0.9 / all.length);
+        tl.fromTo(w, {clipPath: shut}, open, Math.max(t0, when - 0.06));
+      });
+      if (q(id + " .card").length) on(".card", {y: 160 * u, opacity: 0}, {y: 0, opacity: 1, duration: 0.5}, "gentle", t0 + (i ? T * 0.35 : 0.05));
+    }
+
     // ---- what is on it
     const t = t0 + (i ? T * 0.55 : 0.08), y = 60 * u;
     if (q(id + " .w > b").length) {

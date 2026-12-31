@@ -13,7 +13,13 @@ a title becomes the baseline of a chart, then the edge of a list). `film.json`:
       {"type": "quote",   "text": "...", "by": "..."},
       {"type": "compare", "a": {"label": "Before", "text": "..."}, "b": {"label": "After", "text": "..."}},
       {"type": "image",   "src": "raw/screen.png", "text": "..."},
+      {"type": "shot",    "bg": "raw/kitchen.mp4", "text": "..."},
       {"type": "end",     "text": "...", "sub": "...", "logo": "raw/logo.png"}]}
+
+Real footage: any scene but `compare` takes `bg`, a clip or photo that fills the frame behind it; `compare` takes a
+`src` in a and b; `image` takes a clip as well as a picture. `in` is the second a clip starts at and `focus` [x, y]
+(0-1) the point kept when it is cropped. The footage is never tinted or darkened: the words stand on solid bars and
+cards in the look's own colours, so they read on any picture and the picture keeps its colour.
 
 Every scene may set `dur` (default: long enough to read), `transition` (how it arrives) and `ground` (which of the
 look's colour sets it stands on). Arabic scenes run right to left by themselves; Arabic words are never split.
@@ -21,22 +27,25 @@ look's colour sets it stands on). Arabic scenes run right to left by themselves;
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 from .. import color, ffmpeg, fonts, safezone
+from ..broll import IMAGE_EXTS, MEDIA_EXTS
 from ..captions import is_arabic
-from ..config import GSAP_JS, ROOT_DIR
+from ..config import GSAP_JS, ROOT_DIR, ffprobe_bin
 from .spring import SPRING_TAG
 
-TYPES = ("title", "words", "number", "list", "chart", "quote", "compare", "image", "end")
+TYPES = ("title", "words", "number", "list", "chart", "quote", "compare", "image", "shot", "end")
 TRANSITIONS = ("push", "slide", "iris", "wipe", "zoom", "cut")
 TR = 0.7           # seconds a transition takes
 ZOOM = 0.05        # the slow push on every scene (film.js)
+SHORTEST = 1.5     # seconds of footage a scene needs at least
+DISSOLVE = 0.4     # a clip that runs again melts into its start
 SNAP = 0.45        # a scene change moves at most this far to land on a beat
-# HyperFrames writes its MOV with BT.601 numbers and no label: read as 709, a blue #2F5BFF came out #2960FF
-FROM_HF = "zscale=matrixin=170m:rangein=limited:matrix=709:range=limited,format=yuv420p"
 MIN_CONTRAST = 4.5  # words on their ground (WCAG AA)
 
 # ground, ink, accent; scenes take the grounds in turn, so each change of scene is a change of colour
@@ -67,7 +76,7 @@ LOOKS = {
                 "transitions": ("slide", "push", "zoom"), "deco": "grid", "spring": "gentle", "radius": 2,
                 "sfx": ("whoosh", "tick", "thump")},
 }
-STILL_HOLD = {"title": 1.4, "number": 1.8, "chart": 2.6, "end": 1.8, "image": 1.6}  # on top of the reading time
+STILL_HOLD = {"title": 1.4, "number": 1.8, "chart": 2.6, "end": 1.8, "image": 1.6, "shot": 1.6}  # on top of the reading time
 
 
 # ---- colour -------------------------------------------------------------------------------------------------------
@@ -115,7 +124,7 @@ def _strings(x) -> list:
     if isinstance(x, str):
         return [x]
     if isinstance(x, dict):
-        return [s for k, v in x.items() if k not in ("type", "src", "logo", "transition", "kind") for s in _strings(v)]
+        return [s for k, v in x.items() if k not in ("type", "src", "bg", "logo", "transition", "kind", "pos") for s in _strings(v)]
     return [s for v in x for s in _strings(v)] if isinstance(x, list) else []
 
 
@@ -129,7 +138,7 @@ def read_time(scene: dict) -> float:
     return round(min(9.0, max(2.4, TR + words_in(scene) / 3.3 + STILL_HOLD.get(scene["type"], .9) + items)), 2)
 
 
-OPTIONAL_TEXT = ("text", "title", "label", "kicker", "sub", "by", "prefix", "suffix", "unit", "src", "logo")
+OPTIONAL_TEXT = ("text", "title", "label", "kicker", "sub", "by", "prefix", "suffix", "unit", "src", "bg", "logo")
 
 
 def _num(x) -> bool:
@@ -155,7 +164,7 @@ def validate(film, project=None) -> list:
         return ["the film needs 'scenes', a non-empty list"]
     if film.get("look", "clean") not in LOOKS:
         errs.append(f"look must be one of {tuple(LOOKS)}")
-    need = {"title": ("text",), "words": ("text",), "quote": ("text",), "end": ("text",), "image": ("src",)}
+    need = {"title": ("text",), "words": ("text",), "quote": ("text",), "end": ("text",), "image": ("src",), "shot": ("bg",)}
     for i, s in enumerate(film["scenes"]):
         w = f"scenes[{i}]"
         if not isinstance(s, dict) or s.get("type") not in TYPES:
@@ -165,6 +174,8 @@ def validate(film, project=None) -> list:
         errs += [f"{w}: {t} needs '{f}'" for f in need.get(t, ()) if not (isinstance(s.get(f), str) and s[f].strip())]
         if s.get("transition") is not None and s["transition"] not in TRANSITIONS:
             errs.append(f"{w}: transition must be one of {TRANSITIONS}")
+        if s.get("pos") is not None and s["pos"] not in ("top", "center", "bottom"):
+            errs.append(f"{w}: pos (where the words stand on footage) must be top, center or bottom")
         if s.get("ground") is not None and not (isinstance(s["ground"], int) and s["ground"] >= 0):
             errs.append(f"{w}: ground must be 0, 1, 2 ... (one of the look's colour sets)")
         if t == "number" and not _num(s.get("value")):
@@ -178,6 +189,8 @@ def validate(film, project=None) -> list:
         if t == "list" and not (isinstance(s.get("items"), list) and 1 <= len(s["items"]) <= 6
                                 and all(isinstance(x, str) and x.strip() for x in s["items"])):
             errs.append(f"{w}: list needs 1 to 6 'items', each a short line")
+        if t == "list" and not (type(s.get("start", 1)) is int and 0 <= s.get("start", 1) < 100):
+            errs.append(f"{w}: 'start' is the number of the first item")
         if t == "chart":
             v, lab = s.get("values"), s.get("labels")
             if not (isinstance(v, list) and 2 <= len(v) <= 8 and all(_num(x) for x in v)):
@@ -197,13 +210,40 @@ def validate(film, project=None) -> list:
         if t == "compare" and not all(isinstance(s.get(k), dict) and all(
                 isinstance(s[k].get(f), str) and s[k][f].strip() for f in ("label", "text")) for k in "ab"):
             errs.append(f"{w}: compare needs a and b, each {{'label', 'text'}}")
-        for f in ("src", "logo"):
-            if isinstance(s.get(f), str) and not _file(s[f], project).is_file():
-                errs.append(f"{w}: no file {s[f]}")
+        if t == "compare" and s.get("bg"):
+            errs.append(f"{w}: compare takes its pictures as 'src' in a and in b, not 'bg'")
+        errs += [f"{w}: {e}" for m in _media(s) for e in _media_errors(m[1], project)]
+        if isinstance(s.get("logo"), str) and not _file(s["logo"], project).is_file():
+            errs.append(f"{w}: no file {s['logo']}")
         if s.get("dur") is not None and not (_num(s["dur"]) and 1.2 <= s["dur"] <= 20):
             errs.append(f"{w}: dur must be 1.2 to 20 seconds")
         elif s.get("dur") and words_in(s) / (s["dur"] - .4) > 5:
             errs.append(f"{w}: {words_in(s)} words cannot be read in {s['dur']} s; cut words or give it more time")
+    return errs
+
+
+def _media(s: dict) -> list:
+    """The pictures and clips a scene shows: (slot, {src, in, focus}); slot is bg, pic, a or b."""
+    own = {k: s.get(k) for k in ("in", "focus")}
+    if s.get("type") == "compare":
+        return [(k, s[k]) for k in "ab" if isinstance(s.get(k), dict) and s[k].get("src")]
+    return ([("bg", {"src": s["bg"], **own})] if s.get("bg") else []) + (
+        [("pic", {"src": s["src"], **({} if s.get("bg") else own)})] if s.get("type") == "image" and s.get("src") else [])
+
+
+def _media_errors(m: dict, project) -> list:
+    if not isinstance(m["src"], str):
+        return ["a picture or clip is given as a file name"]
+    f, errs = _file(m["src"], project), []
+    if f.suffix.lower() not in MEDIA_EXTS:
+        errs.append(f"{m['src']} is not a picture or clip this can show ({', '.join(sorted(MEDIA_EXTS))})")
+    elif not f.is_file():
+        errs.append(f"no file {m['src']}")
+    if m.get("in") is not None and not (_num(m["in"]) and m["in"] >= 0):
+        errs.append("'in' is the second the clip starts at")
+    p = m.get("focus")
+    if p is not None and not (isinstance(p, list) and len(p) == 2 and all(_num(x) and 0 <= x <= 1 for x in p)):
+        errs.append("'focus' is [x, y], each 0 to 1")
     return errs
 
 
@@ -218,6 +258,30 @@ def _file(p: str, project) -> Path:
     p = Path(p)
     return p if p.is_absolute() else next((b / p for b in (Path(project) if project else ROOT_DIR, ROOT_DIR)
                                            if (b / p).exists()), Path(project or ".") / p)
+
+
+def _length(src: Path) -> float:
+    """Seconds of picture in a clip. A browser's recording often states none: then its last frame tells."""
+    d = ffmpeg.probe(src)["duration"]
+    if d:
+        return d
+    p = subprocess.run([ffprobe_bin(), "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+                        str(src)], capture_output=True, text=True, check=False)
+    return max((float(x.strip(",")) for x in p.stdout.split() if x.strip(",") not in ("", "N/A")), default=0.0)
+
+
+def fit_clips(film: dict, project=None) -> dict:
+    """The film with a scene cut to its clip when the clip is a little shorter than the scene would be; never so short
+    that its words cannot be read (there the clip runs again, see `_clip`)."""
+    scenes = []
+    for s in film["scenes"]:
+        clips = [_file(m["src"], project) for _, m in _media(s) if Path(m["src"]).suffix.lower() not in IMAGE_EXTS]
+        if clips and not s.get("dur"):
+            room = min(_length(c) for c in clips) - TR - SNAP - .1
+            if room < read_time(s) and room >= max(1.6, words_in(s) / 4 + .4):
+                s = {**s, "dur": round(room, 2)}
+        scenes.append(s)
+    return {**film, "scenes": scenes}
 
 
 def timing(film: dict, beats: list = ()) -> list:
@@ -321,6 +385,16 @@ def _chart(s: dict) -> str:
 SLOT = '<i class="slot"></i>'
 
 
+def _shown(files: dict, slot: str) -> str:
+    """The tag of a picture or clip: files[slot] is {file, focus, start, dur, track} (start and dur for a clip)."""
+    m = files[slot]
+    if "start" in m:
+        return (f'<video id="v{m["track"]}" class="clip" src="{m["file"]}" muted playsinline data-start="{m["start"]}" '
+                f'data-duration="{m["dur"]}" data-track-index="{m["track"]}"></video>')
+    x, y = m["focus"]
+    return f'<img src="{m["file"]}" style="object-position:{x * 100:.0f}% {y * 100:.0f}%">'
+
+
 def _content(s: dict, files: dict) -> str:
     t, g = s["type"], lambda k: s.get(k) or ""
     def up(cls, text):
@@ -328,6 +402,8 @@ def _content(s: dict, files: dict) -> str:
     if t == "title":
         return (up("kick", g("kicker")) + f'<h1 class="d" data-fit="210,60,.36">{_split(s["text"], _hi(s))}</h1>'
                 + SLOT + up("sub", g("sub")))
+    if t == "shot":
+        return (f'<h1 class="d" data-fit="150,52,.3">{_split(s["text"], _hi(s))}</h1>' if g("text") else "") + SLOT
     if t == "words":
         return f'<h1 class="d" data-fit="180,52,.5">{_split(s["text"], _hi(s))}</h1>' + SLOT
     if t == "number":
@@ -338,7 +414,7 @@ def _content(s: dict, files: dict) -> str:
                 f'<span class="num"></span><span class="hold">{ghost}</span></span><small>{_e(g("suffix"))}</small></span></div>' + SLOT
                 + (f'<div class="lab2" data-fit="84,40,.16">{_split(g("label"))}</div>' if g("label") else ""))
     if t == "list":
-        rows = "".join(f'<div class="row"><em class="d">{k}</em><span>{_e(x)}</span></div>' for k, x in enumerate(s["items"], 1))
+        rows = "".join(f'<div class="row"><em class="d">{k}</em><span>{_e(x)}</span></div>' for k, x in enumerate(s["items"], s.get("start", 1)))
         head = f'<h2 class="d" data-fit="120,48,.17">{_split(s["title"])}</h2>' if g("title") else ""
         return head + f'<div class="rows">{SLOT}<div class="in" data-fit="80,34,{.5 if head else .7},46">{rows}</div></div>'
     if t == "chart":
@@ -349,10 +425,11 @@ def _content(s: dict, files: dict) -> str:
     if t == "quote":
         return SLOT + f'<h1 class="d q" data-fit="128,46,.48">{_split(s["text"], _hi(s))}</h1>' + up("sub", g("by"))
     if t == "compare":
-        return "".join(f'<div class="half h{k}"><div class="lab">{_e(s[k]["label"])}</div>'
+        return "".join(f'<div class="half h{k}{" over" if k in files else ""}">'
+                       + (f'<div class="foot">{_shown(files, k)}</div>' if k in files else "") + f'<div class="lab">{_e(s[k]["label"])}</div>'
                        f'<div class="txt d" data-fit="150,44,.2">{_e(s[k]["text"])}</div></div>' for k in "ab") + SLOT
     if t == "image":
-        return (f'<div class="pic"><img src="{files[s["src"]]}"></div>' + SLOT
+        return (f'<div class="pic">{_shown(files, "pic")}</div>' + SLOT
                 + (f'<h2 class="d" data-fit="96,42,.17">{_split(s["text"], _hi(s))}</h2>' if g("text") else ""))
     logo = f'<img class="logo" src="{files[s["logo"]]}">' if g("logo") else ""
     return logo + f'<h1 class="d" data-fit="190,56,.34">{_split(s["text"], _hi(s))}</h1>' + SLOT + up("sub", g("sub"))
@@ -361,7 +438,7 @@ def _content(s: dict, files: dict) -> str:
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#000}
 #root{position:relative;width:100%;height:100%;overflow:hidden;font-family:Fb,Fba,sans-serif}
-.clip,.sc,.pn,.cam{position:absolute;inset:0}
+.stage,.sc,.pn,.cam{position:absolute;inset:0}
 .sc{overflow:hidden;background:var(--g);color:var(--i);will-change:transform}
 .pn{visibility:hidden;z-index:2}
 #thread{position:absolute;left:0;top:0;z-index:3}
@@ -376,7 +453,7 @@ CSS = """
 .slot{display:block;flex:none;visibility:hidden}
 .kick{font-size:calc(50*var(--u));margin-bottom:calc(30*var(--u));opacity:.99}
 .sub{font-size:calc(58*var(--u));line-height:1.35;text-wrap:balance}
-.title .slot,.words .slot,.end .slot{width:calc(230*var(--u));height:calc(18*var(--u));margin:calc(48*var(--u)) 0}
+.title .slot,.words .slot,.shot .slot,.end .slot{width:calc(230*var(--u));height:calc(18*var(--u));margin:calc(48*var(--u)) 0}
 .number .slot{width:100%;height:calc(14*var(--u));margin:calc(30*var(--u)) 0 calc(44*var(--u))}
 .big{white-space:nowrap}.nw{display:inline-block}.big small{font-size:.42em;margin-inline-start:.08em}
 [dir=rtl] .big{text-align:right;line-height:1}
@@ -404,6 +481,15 @@ CSS = """
 .pic{overflow:hidden;border-radius:calc(var(--r)*1px);height:calc(var(--ph)*1px)}.pic img{width:100%;height:100%;object-fit:cover;display:block}
 .image .slot{width:calc(230*var(--u));height:calc(14*var(--u));margin:calc(44*var(--u)) 0 calc(30*var(--u))}
 .logo{height:calc(240*var(--u));align-self:flex-start;object-fit:contain;margin-bottom:calc(50*var(--u))}
+.foot{position:absolute;inset:0;overflow:hidden}.foot img,.foot video,.pic video{width:100%;height:100%;object-fit:cover;display:block}
+.sc.over .safe{justify-content:flex-end}.sc.over.top .safe{justify-content:flex-start}.sc.over.center .safe{justify-content:center}
+.sc.over .bare .w{background:var(--g);padding:.1em .17em .16em;margin:0 -.145em -1px}.sc.over .bare h1{padding-inline:.145em}
+[dir=rtl].over .bare .w{padding:.14em .2em .4em;margin:0 -.16em -1px}[dir=rtl].over .bare h1{line-height:1.16;padding-inline:.16em}
+.over .bare .up{align-self:flex-start;background:var(--g);padding:.3em .55em;margin:0;max-width:100%}
+.over .bare .slot{margin:0!important}.over .bare .logo{background:var(--g);padding:calc(30*var(--u));margin-bottom:0}
+.card{background:var(--g);padding:calc(64*var(--u)) calc(56*var(--u));display:flex;flex-direction:column}.wide .card{width:54%;align-self:flex-start}
+.half.over{justify-content:flex-end!important}.half.over .lab,.half.over .txt{position:relative;align-self:flex-start;max-width:100%;background:inherit;margin:0}
+.half.over .lab{padding:.35em .6em .15em}.half.over .txt{padding:.12em .24em .22em}
 .dc{position:absolute}.rnd{border-radius:50%}.fill{background:var(--t)}.fill2{background:var(--m);color:var(--m)}
 .sh{background:none!important;fill:var(--m)}.line{border:calc(3*var(--u)) solid var(--m)}
 .arcs{fill:none;stroke:var(--m);stroke-width:2}
@@ -478,8 +564,13 @@ def film_html(film: dict, look: dict, size: tuple, times: list, font_files: list
              "t": mix(g, ink, .05), "m": mix(g, ink, .17), "h": mix(g, ink, .1), "u": f"{u:.4f}px",
              "b": acc, "o": on_colour(acc, ink, g),
              "ph": round((y1 - y0) * (.62 if s["type"] == "chart" else .6)), "r": look["radius"] * u * 3, "gh": round(H * .2)}
+        own = files.get(i, {})
+        over = "bg" in own
+        if over and s["type"] == "chart":
+            v["ph"] = round((y1 - y0) * .42)
         css = ";".join(f"--{k}:{x}" for k, x in v.items())
-        inner, style = _content(s, files), f"left:{x0}px;top:{y0}px;width:{x1 - x0}px;height:{y1 - y0}px"
+        bare = s["type"] in ("title", "words", "shot", "end")  # words on their own bars; anything else on a card
+        inner, style = _content(s, {**files, **own}), f"left:{x0}px;top:{y0}px;width:{x1 - x0}px;height:{y1 - y0}px"
         if s["type"] == "compare":  # two fields that fill the frame, with their words inside the safe area
             tall = H > W
             cut = (y0 + y1) / 2 if tall else W / 2
@@ -489,15 +580,17 @@ def film_html(film: dict, look: dict, size: tuple, times: list, font_files: list
                       (f"inset-inline-start:0;top:0;width:{cut:.0f}px;height:{H}px;padding:{y0}px {70 * u:.0f}px",
                        f"inset-inline-start:{cut:.0f}px;top:0;width:{cut:.0f}px;height:{H}px;padding:{y0}px {70 * u:.0f}px"))
             for k, h in zip("ab", halves):
-                inner = inner.replace(f'class="half h{k}"', f'class="half h{k}" style="{h}"')
+                inner = inner.replace(f'class="half h{k}', f'style="{h}" class="half h{k}')
             line = 12 * u
             inner = inner.replace('class="slot"', 'class="slot" style="position:absolute;' + (
                 f'left:0;top:{cut - line / 2:.0f}px;width:{W}px;height:{line:.0f}px"' if tall else
                 f'left:{cut - line / 2:.0f}px;top:0;width:{line:.0f}px;height:{H}px"'))
             style = "inset:0;display:block"
-        deco = "" if s["type"] == "compare" else _deco(look["deco"], s, i, size)
-        body.append(f'<div class="sc {s["type"]}{" upper" if look.get("upper") else ""}{" block" if block else ""}" id="s{i}" dir="{"rtl" if d["rtl"] else "ltr"}" '
-                    f'style="{css}">{deco}<div class="cam"><div class="safe" style="{style}">{inner}</div></div></div>')
+        if over:
+            inner = f'<div class="card">{inner}</div>' if not bare else inner
+        deco = f'<div class="foot">{_shown(own, "bg")}</div>' if over else "" if s["type"] == "compare" else _deco(look["deco"], s, i, size)
+        body.append(f'<div class="sc {s["type"]}{" upper" if look.get("upper") else ""}{" block" if block else ""}{f" over {s.get('pos', 'bottom')}" if over else ""}" id="s{i}" dir="{"rtl" if d["rtl"] else "ltr"}" '
+                    f'style="{css}">{deco}<div class="cam"><div class="safe{" bare" if bare else ""}" style="{style}">{inner}</div></div></div>')
         if d["transition"] == "wipe":
             body += [f'<div class="pn pn{i}" style="background:{c}"></div>' for c in (acc, ink)]
     faces = "".join(f'@font-face{{font-family:{n};src:url("{f}")}}' for n, f in zip(("Fd", "Fda", "Fb", "Fba"), font_files))
@@ -508,7 +601,7 @@ def film_html(film: dict, look: dict, size: tuple, times: list, font_files: list
 <html lang="en"><head><meta charset="UTF-8"><script src="gsap.min.js"></script>{SPRING_TAG}
 <style>{faces}{css}</style></head><body>
 <div id="root" data-composition-id="g" data-start="0" data-width="{W}" data-height="{H}" data-duration="{dur}">
-<section class="clip" data-start="0" data-duration="{dur}">{"".join(body)}<div id="thread"></div></section></div>
+<div class="stage{" wide" if W > H * 1.2 else ""}">{"".join(body)}<div id="thread"></div></div></div>
 <script>const FILM = {info};
 {js}
 Promise.all([...["Fd", "Fda", "Fb", "Fba"].map(f => document.fonts.load("40px " + f, f.length > 2 ? "\\u0639" : "a")),
@@ -542,19 +635,95 @@ def sounds(data: list, look: dict) -> list:
     return out
 
 
+class FilmError(RuntimeError):
+    """Something in the film itself has to change; the message says what."""
+
+
+def _box(s: dict, slot: str, size: tuple) -> tuple:
+    """The size in px a picture or clip is shown at, even numbers."""
+    (W, H), (x0, y0, x1, y1) = size, _area(size)
+    w, h = {"bg": (W, H), "pic": (x1 - x0, (y1 - y0) * .6)}.get(slot) or ((W, H * .6) if H > W else (W / 2, H))
+    if slot in "ab" and H > W:  # the two fields meet in the middle of the safe area, not of the frame
+        cut = (y0 + y1) / 2
+        h = cut if slot == "a" else H - cut
+    return tuple(int(-(-x // 2) * 2) for x in (w, h))
+
+
+def _clip(src: Path, m: dict, need: float, box: tuple, comp: Path, where: str) -> str:
+    """The part of a clip a scene shows, cropped to its place at 30 fps, colour untouched (HDR and BT.601 clips are
+    converted to the file's own standard). One shorter than its scene runs again, dissolving into its own start. Named
+    by what it is made from, so it is cut once."""
+    info = ffmpeg.probe(src)
+    if not info["width"]:
+        raise FilmError(f"{where}: {src.name} has no picture")
+    long = _length(src)
+    if long < SHORTEST:
+        raise FilmError(f"{where}: {src.name} is only {long:.1f} s long; use a longer clip, or a photo")
+    start = min(m.get("in") or 0.0, long - need - .15 if long > need + .15 else long - SHORTEST)
+    run = min(need + .1, long - start - .04)  # what is shown before it has to begin again
+    (w, h), (fx, fy) = box, m.get("focus") or (.5, .5)
+    st = src.stat()
+    key = hashlib.sha1(repr((str(src.resolve()), st.st_mtime_ns, st.st_size, round(start, 3), round(need, 3), box, fx, fy)).encode())
+    out = comp / f"clip-{key.hexdigest()[:14]}.mp4"
+    if not out.exists():
+        # square pixels and even sides first: the colour conversion refuses odd ones
+        vf = ["scale=trunc(iw*max(sar\\,1/8)/2)*2:trunc(ih/2)*2:flags=lanczos,setsar=1", color.to_rec709(info), f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos",
+              f"crop={w}:{h}:(iw-ow)*{fx}:(ih-oh)*{fy}", "setsar=1", "fps=30", "format=yuv420p"]
+        part = out.with_suffix(".part.mp4")
+        enc = ["-c:v", "libx264", "-preset", "fast", "-crf", "10", "-g", "15", *color.TAGS]
+        try:
+            ffmpeg.run(["-ss", f"{start:.3f}", "-i", src, "-t", f"{run:.3f}", "-an", "-vf", ",".join(x for x in vf if x), *enc, part])
+            if run < need:
+                once = out.with_suffix(".once.mp4")
+                part.replace(once)
+                step = ffmpeg.probe(once)["duration"] - DISSOLVE
+                n = math.ceil((need + .1 - DISSOLVE) / step)
+                chain = "".join(f"[{'0:v' if k == 1 else f'x{k - 1}'}][{k}:v]xfade=duration={DISSOLVE}:offset={step * k:.3f}[x{k}];"
+                                for k in range(1, n))
+                ffmpeg.run([*(["-i", once] * n), "-filter_complex", chain + f"[x{n - 1}]null", "-t", f"{need + .1:.3f}", "-an", *enc, part])
+                once.unlink()
+        except ffmpeg.FFmpegError as e:
+            raise FilmError(f"{where}: {src.name} could not be read: {str(e)[-300:]}") from e
+        part.replace(out)
+    return out.name
+
+
+def _place_media(film: dict, look: dict, size: tuple, times: list, comp: Path, project) -> dict:
+    """Copy every scene's pictures and clips beside the page: {scene index: {slot: what `_shown` needs}}."""
+    data, total, out, track = film_data(film, look, times), round(times[-1][0] + times[-1][1], 4), {}, 1
+    for i, s in enumerate(film["scenes"]):
+        after = data[i + 1] if i + 1 < len(data) else None
+        life = round((min(after["at"] + after["tr"] + .05, total) if after else total) - data[i]["at"], 3)
+        for slot, m in _media(s):
+            src = _file(m["src"], project)
+            got = {"focus": m.get("focus") or (.5, .5)}
+            if src.suffix.lower() in IMAGE_EXTS:
+                got["file"] = f"still{i}{slot}{src.suffix.lower()}"
+                shutil.copy2(src, comp / got["file"])
+            else:
+                got |= {"file": _clip(src, m, life, _box(s, slot, size), comp, f"scenes[{i}]"), "start": data[i]["at"],
+                        "dur": life, "track": track}
+                track += 1
+            out.setdefault(i, {})[slot] = got
+    return out
+
+
 def _page(film: dict, style: dict, size: tuple, times: list, comp: Path, project) -> Path:
     look = look_for(film, style)
     comp.mkdir(parents=True, exist_ok=True)
     faces = [fonts.ensure_font(f) for f in look["fonts"]]
     for f in {*faces, GSAP_JS}:
         shutil.copy2(f, comp / Path(f).name)
-    files = {}
-    for s in film["scenes"]:
-        for p in (s.get("src"), s.get("logo")):
-            if p and p not in files:
-                src = _file(p, project)
-                files[p] = f"img{len(files)}{src.suffix.lower()}"
-                shutil.copy2(src, comp / files[p])
+    files = _place_media(film, look, size, times, comp, project)
+    for p in {s["logo"]: 0 for s in film["scenes"] if s.get("logo")}:
+        src = _file(p, project)
+        files[p] = f"img{len(files)}{src.suffix.lower()}"
+        shutil.copy2(src, comp / files[p])
+    keep = {Path(f).name for f in (*faces, GSAP_JS)} | {"index.html"} | {
+        f if isinstance(f, str) else x["file"] for f in files.values() for x in ([0] if isinstance(f, str) else f.values())}
+    for f in comp.iterdir():  # what an earlier version of the film used
+        if f.is_file() and f.name not in keep:
+            f.unlink()
     (comp / "index.html").write_text(film_html(film, look, size, times, [f.name for f in faces], files), encoding="utf-8")
     return comp
 
@@ -566,7 +735,7 @@ def _check_page(shot: Path) -> None:
     """A page that could not be laid out (text that does not fit, an image that does not open) is not a preview."""
     px = ffmpeg.run_bytes(["-i", shot, "-frames:v", "1", "-vf", "crop=4:4:4:4,format=rgb24", "-f", "rawvideo", "-"])
     if tuple(px[:3]) == _rgb(FAILED):
-        raise RuntimeError(f"the film cannot be laid out; the reason is written on {shot}")
+        raise FilmError(f"the film cannot be laid out; the reason is written on {shot}")
 
 
 def stills(film: dict, style: dict, size: tuple, times: list, out: Path, project=None) -> list:
@@ -588,16 +757,14 @@ def render_film(film: dict, style: dict, size: tuple, times: list, out, work, pr
         h.update(f.read_bytes())
     cached = Path(work) / f"film-{h.hexdigest()[:16]}.mp4"
     if not cached.exists():
-        raw, part = Path(work) / "film.mov", cached.with_suffix(".part.mp4")
+        raw = Path(work) / "film.part.mp4"
         _hf(["lint", "."], comp)
-        _hf(["render", ".", "--format", "mov", "-o", str(raw.resolve())], comp)
+        # MP4, not the transparent MOV the cards need: a film fills its frame, and this is 2.5 times as fast
+        _hf(["render", ".", "--format", "mp4", "--crf", "8", "--video-frame-format", "png", "-o", str(raw.resolve())], comp)
         want = times[-1][0] + times[-1][1]
         got = ffmpeg.probe(raw)["duration"]
         if abs(got - want) > .1:
             raise RuntimeError(f"the film came out {got:.2f} s long instead of {want:.2f} s")
-        ffmpeg.run(["-i", raw, "-an", "-vf", f"fps=30,{FROM_HF}", "-c:v", "libx264", "-preset", "medium", "-crf", "12",
-                    *color.TAGS, part])
-        part.replace(cached)
-        raw.unlink()
+        raw.replace(cached)
     shutil.copy2(cached, out)
     return Path(out)
